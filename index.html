@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: https://*.supabase.co; connect-src https://*.supabase.co wss://*.supabase.co; form-action 'self'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>파티 캐릭터 시트</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@600;800&family=IBM+Plex+Sans+KR:wght@400;600&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/sheet.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><h1 id="campaignName">파티 캐릭터 시트</h1><span id="roleBadge" hidden></span></div>
+  <nav id="mainTabs" aria-label="채팅 옆에 열기" hidden><button type="button" data-dock-toggle="keeper" hidden>진행</button><button type="button" data-dock-toggle="sheet">시트</button><button type="button" data-dock-toggle="npcs">인물</button><button type="button" data-dock-toggle="dice">주사위</button><button type="button" data-dock-toggle="rules">룰</button></nav>
+  <span id="status" role="status">연결 중</span>
+  <div class="account"><button type="button" id="openHelp" class="plain">도움말</button><button type="button" id="openAdmin" class="plain" hidden>관리</button><button type="button" id="openAccount" class="plain">로그인</button></div>
+</header>
+<div id="turnBar" role="status" hidden></div>
+<div class="layout">
+  <aside id="sidebar" aria-label="목록"></aside>
+  <main>
+    <section id="notice"><h2 id="noticeTitle">불러오는 중</h2><p id="noticeText"></p><div id="noticeAction"></div></section>
+    <section id="chatView" hidden>
+      <div class="chatHead"><h2 id="channelTitle"></h2><span id="channelNote"></span><div class="chatActions"><button type="button" id="channelSetting" class="plain" hidden></button><select id="timelineFilter" aria-label="보이는 글 고르기"><option value="all">모두 보기</option><option value="story">이야기만</option><option value="table">잡담·주사위만</option></select><button type="button" id="tidyChat" class="plain" hidden>글 지우기</button></div></div>
+      <div id="tidyBar" hidden><b id="tidyCount"></b><button type="button" id="tidyDelete" class="danger">선택 삭제</button><button type="button" id="tidyClear" class="plain danger">채널 전체 비우기</button><button type="button" id="tidyDone" class="plain">끝내기</button></div>
+      <div id="timeline" tabindex="0" aria-label="대화 내용"></div>
+      <form id="composer">
+        <p id="editing" hidden>메시지 수정 중 <button type="button" id="cancelEdit" class="plain">취소</button></p>
+        <div id="npcBar" role="group" aria-label="등장인물로 말하기" hidden></div>
+        <div class="speak"><label><span>말하는 사람</span><select id="speaker"></select></label><div id="messageKind" class="segments" role="group" aria-label="메시지 종류"></div><select id="quickRoll" aria-label="판정 굴리기"></select></div>
+        <div class="write"><textarea id="messageBody" rows="1" maxlength="2000" aria-label="메시지"></textarea><button>보내기</button></div>
+      </form>
+      <p id="readOnlyNote" hidden></p>
+    </section>
+  </main>
+  <aside id="dock" aria-label="도구" hidden>
+    <div class="dockHead"><button type="button" id="dockBack" class="plain" hidden>파티로 돌아가기</button><b id="dockTitle"></b><button type="button" id="dockWide" class="plain">크게 보기</button><button type="button" id="dockClose" class="plain">닫기</button></div>
+    <div id="tray" hidden></div>
+    <section id="sheetView" hidden>
+      <div class="sheetTools">
+        <div class="portrait"><div id="portraitImage"></div><div class="editOnly"><button type="button" id="pickPortrait" class="plain">사진 변경</button><button type="button" id="dropPortrait" class="plain">삭제</button><input type="file" id="portraitFile" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="프로필 사진 파일" hidden></div></div>
+        <div class="toolRows"><div class="bar"><p id="sheetMode"></p><div class="actions" id="sheetActions"></div></div>
+          <div class="bar"><div class="hpTools editOnly"><button type="button" id="hpDamage">피해</button><input id="hpAmount" inputmode="numeric" maxlength="3" value="1" autocomplete="off" aria-label="HP 변경량"><button type="button" id="hpHeal">회복</button></div>
+            <button type="button" id="importPdf" class="plain editOnly">PDF 불러오기</button><input type="file" id="pdfFile" accept="application/pdf" aria-label="작성한 시트 PDF" hidden>
+            <div class="view"><button type="button" class="plain" data-page="1">1쪽</button><button type="button" class="plain" data-page="2">2쪽</button><button type="button" id="zoomOut" class="plain" aria-label="축소">−</button><span id="zoomValue"></span><button type="button" id="zoomIn" class="plain" aria-label="확대">+</button></div></div></div>
+      </div>
+      <div class="desk"><div id="sheet"></div></div>
+    </section>
+    <section id="keeperView" hidden></section>
+    <section id="rulesView" hidden></section>
+    <section id="npcView" hidden></section>
+  </aside>
+</div>
+<nav id="bottomNav" aria-label="화면 전환"><button type="button" data-go="">채팅</button><button type="button" data-go="keeper" hidden>진행</button><button type="button" data-go="sheet">시트</button><button type="button" data-go="npcs">인물</button><button type="button" data-go="dice">주사위</button><button type="button" data-go="rules">룰</button></nav>
+<canvas id="diceStage" aria-hidden="true"></canvas>
+<div id="diceBanner" role="status" hidden></div>
+<div id="toast" role="alert" hidden></div>
+<dialog id="dialog"></dialog>
+<script src="vendor/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/util.js"></script>
+<script src="js/api.js"></script>
+<script src="js/store.js"></script>
+<script src="js/dice-stage.js"></script>
+<script src="js/dice-tray.js"></script>
+<script src="js/rules.js"></script>
+<script src="js/rulebook.js"></script>
+<script src="js/monsters.js"></script>
+<script src="js/sheet-layout.js"></script>
+<script src="js/sheet.js"></script>
+<script src="js/chat.js"></script>
+<script src="js/keeper.js"></script>
+<script src="js/scenes.js"></script>
+<script src="js/npcs.js"></script>
+<script src="js/dialogs.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

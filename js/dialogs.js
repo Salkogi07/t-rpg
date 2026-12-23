@@ -1,0 +1,138 @@
+'use strict';
+// 로그인, 내 정보, 관리, 확인 창
+TRPG.dialogs = (() => {
+  const { byId, make, fillSelect, report, toast, explain } = TRPG.util;
+  const { store, api } = TRPG;
+  const ROLES = [['guest', '승인 대기'], ['viewer', '열람자'], ['player', '플레이어'], ['admin', '키퍼']], PASSWORD_MIN = 4;
+  const dialog = byId('dialog');
+  const field = (label, control) => make('label', {}, make('span', { textContent: label }), control);
+  const closeButton = (text = '닫기') => make('button', { type: 'button', className: 'plain', textContent: text, onclick: () => dialog.close() });
+  // 창의 내용을 바꾸고 연다
+  function open(...nodes) { dialog.onclose = dialog.oncancel = null; dialog.classList.remove('wide'); dialog.replaceChildren(...nodes); if (!dialog.open) dialog.showModal(); }
+
+  // 되돌릴 수 없는 작업을 실행하기 전에 묻는다
+  function confirm(text, action, dangerous = true) {
+    return new Promise(resolve => {
+      let accepted = false;
+      open(make('h2', { textContent: action }), make('p', { textContent: text }), make('div', { className: 'actions' }, closeButton('취소'), make('button', { type: 'button', className: dangerous ? 'danger' : '', textContent: action, onclick: () => { accepted = true; dialog.close(); } })));
+      dialog.onclose = () => resolve(accepted);
+    });
+  }
+
+  // 로그인 창을 연다
+  function login() {
+    const loginId = make('input', { required: true, autocomplete: 'username', autocapitalize: 'none', spellcheck: false }), password = make('input', { type: 'password', required: true, autocomplete: 'current-password' }), note = make('p', { className: 'error', role: 'alert' }), submit = make('button', { textContent: '로그인' });
+    const form = make('form', {}, make('h2', { textContent: '로그인' }), make('p', { textContent: '열람만 한다면 로그인하지 않아도 됩니다.' }), field('아이디', loginId), field('비밀번호', password), note, make('div', { className: 'actions' }, make('button', { type: 'button', className: 'plain', id: 'openJoin', textContent: '초대 코드로 가입', onclick: () => join() }), closeButton(), submit));
+    form.onsubmit = async event => {
+      event.preventDefault(); submit.disabled = true; note.textContent = '';
+      try { await api.signIn(loginId.value.trim(), password.value); dialog.close(); } catch (error) { note.textContent = explain(error); password.value = ''; password.focus(); }
+      submit.disabled = false;
+    };
+    open(form);
+  }
+
+  // 초대 코드를 확인한 뒤, 가입 또는 비밀번호 재설정 창을 연다
+  function join(linkedCode = '') {
+    const code = make('input', { id: 'joinCode', required: true, value: linkedCode, autocomplete: 'off', spellcheck: false }), note = make('p', { className: 'error', role: 'alert' }), submit = make('button', { textContent: '확인' });
+    const form = make('form', {}, make('h2', { textContent: '초대 확인' }), make('p', { textContent: '키퍼에게 받은 초대 코드나 링크를 붙여 넣어 주세요.' }), field('초대 코드', code), note, make('div', { className: 'actions' }, closeButton(), submit));
+    form.onsubmit = async event => {
+      event.preventDefault(); submit.disabled = true; note.textContent = '';
+      const value = code.value.trim().replace(/^.*#invite=/, '');
+      try { register(value, await api.join({ code: value })); } catch (error) { note.textContent = explain(error); }
+      submit.disabled = false;
+    };
+    open(form); if (linkedCode) form.requestSubmit();
+  }
+  // 아이디와 비밀번호를 정하고 바로 로그인한다
+  function register(code, { name, reset }) {
+    const loginId = make('input', { id: 'joinId', required: !reset, minLength: 3, maxLength: 20, pattern: '[A-Za-z0-9_]{3,20}', title: '영문, 숫자, 밑줄 3~20자', autocomplete: 'username', autocapitalize: 'none', spellcheck: false });
+    const password = make('input', { id: 'joinPassword', type: 'password', required: true, minLength: PASSWORD_MIN, autocomplete: 'new-password' }), again = make('input', { id: 'joinAgain', type: 'password', required: true, autocomplete: 'new-password' });
+    const note = make('p', { className: 'error', role: 'alert' }), submit = make('button', { textContent: reset ? '비밀번호 바꾸기' : '가입하기' });
+    const form = make('form', {}, make('h2', { textContent: reset ? '비밀번호 다시 정하기' : `${name}님, 환영합니다` }), make('p', { textContent: reset ? `${name}님의 새 비밀번호를 정해 주세요.` : '앞으로 로그인할 때 쓸 아이디와 비밀번호를 정해 주세요. 이메일은 필요 없습니다.' }),
+      !reset && field('아이디 (영문, 숫자, 밑줄 3~20자)', loginId), field(`비밀번호 (${PASSWORD_MIN}자 이상)`, password), field('비밀번호 확인', again), note, make('div', { className: 'actions' }, closeButton(), submit));
+    form.onsubmit = async event => {
+      event.preventDefault(); note.textContent = '';
+      if (password.value !== again.value) { note.textContent = '두 비밀번호가 서로 다릅니다'; again.focus(); return; }
+      submit.disabled = true;
+      try {
+        const result = await api.join({ code, loginId: loginId.value.trim(), password: password.value });
+        if (location.hash) history.replaceState(null, '', location.href.split('#')[0]);
+        await api.signIn(result.loginId, password.value); dialog.close(); toast(reset ? `비밀번호를 바꿨습니다. 아이디는 ${result.loginId} 입니다` : '가입했습니다');
+      } catch (error) { note.textContent = explain(error); }
+      submit.disabled = false;
+    };
+    open(form);
+  }
+
+  // 내 이름과 비밀번호를 바꾸는 창을 연다
+  function account() {
+    const me = store.state.profiles.get(store.state.userId), name = make('input', { value: me?.display_name || '', maxLength: 30, required: true });
+    const password = make('input', { type: 'password', minLength: PASSWORD_MIN, required: true, autocomplete: 'new-password' }), role = ROLES.find(([key]) => key === me?.role)?.[1] || '승인 대기';
+    const nameForm = make('form', { onsubmit: async event => { event.preventDefault(); try { await api.renameMember(store.state.userId, name.value.trim()); toast('이름을 바꿨습니다'); } catch (error) { report('Account', error); } } }, field('표시 이름', name), make('button', { textContent: '이름 저장' }));
+    const passwordForm = make('form', { onsubmit: async event => { event.preventDefault(); try { await api.changePassword(password.value); password.value = ''; toast('비밀번호를 바꿨습니다'); } catch (error) { report('Account', error); } } }, field(`새 비밀번호 (${PASSWORD_MIN}자 이상)`, password), make('button', { textContent: '비밀번호 변경' }));
+    open(make('h2', { textContent: '내 정보' }), make('p', { textContent: '역할: ' + role }), nameForm, passwordForm,
+      make('div', { className: 'actions' }, closeButton(), make('button', { type: 'button', textContent: '로그아웃', onclick: async () => { TRPG.sheet.saveAll(); dialog.close(); try { await api.signOut(); } catch (error) { report('Account', error); } } })));
+  }
+
+  // 키퍼용 설정과 참가자 역할 창을 연다
+  function admin() {
+    const { settings, profiles, userId } = store.state, name = make('input', { value: settings.campaign_name, maxLength: 60, required: true }), open_ = make('input', { type: 'checkbox', checked: settings.public_view });
+    const form = make('form', { onsubmit: async event => { event.preventDefault(); try { await api.saveSettings({ campaign_name: name.value.trim(), public_view: open_.checked }); toast('설정을 저장했습니다'); } catch (error) { report('Admin', error); } } },
+      field('캠페인 이름', name), make('label', { className: 'tick' }, open_, make('span', { textContent: '로그인하지 않은 사람도 링크로 열람 허용' })), make('button', { textContent: '설정 저장' }));
+    const members = [...profiles.values()].map(profile => {
+      const title = make('input', { value: profile.display_name, maxLength: 30, ariaLabel: '참가자 이름' }), role = make('select', { ariaLabel: profile.display_name + ' 역할', disabled: profile.id === userId });
+      fillSelect(role, ROLES, profile.role);
+      title.onchange = async () => { try { await api.renameMember(profile.id, title.value.trim()); toast('이름을 바꿨습니다'); } catch (error) { title.value = profile.display_name; report('Admin', error); } };
+      role.onchange = async () => {
+        const before = store.state.profiles.get(profile.id)?.role;
+        try { await api.setRole(profile.id, role.value); toast('역할을 바꿨습니다'); } catch (error) { role.value = before; report('Admin', error); }
+      };
+      return make('div', { className: 'member' }, title, role, profile.role !== 'admin' && make('button', { type: 'button', className: 'plain', textContent: '비밀번호 재설정', onclick: async () => { try { showCode(profile.display_name, await api.createReset(profile.id), true); } catch (error) { report('Admin', error); } } }));
+    });
+    const who = make('input', { id: 'inviteName', required: true, maxLength: 30, placeholder: '예: 민수', autocomplete: 'off' }), as = make('select', { id: 'inviteRole' }), character = make('select', { id: 'inviteCharacter' }), waiting = make('div', { id: 'inviteList' });
+    fillSelect(as, [['player', '플레이어'], ['viewer', '열람자']]);
+    fillSelect(character, [['', '나중에 정하기'], ...[...store.state.characters.values()].filter(item => !item.owner_id && item.kind !== 'npc').map(item => [item.id, store.characterName(item.id)])]);
+    const inviteForm = make('form', { onsubmit: async event => { event.preventDefault(); try { showCode(who.value.trim(), await api.createInvite(who.value.trim(), as.value, as.value === 'player' && character.value || null)); } catch (error) { report('Admin', error); } } },
+      field('참가자 이름', who), field('역할', as), field('담당 캐릭터', character), make('button', { textContent: '초대 만들기' }));
+    open(make('h2', { textContent: '관리' }), make('h3', { textContent: '참가자 추가' }), make('p', { className: 'cap', textContent: '초대를 받은 사람이 아이디와 비밀번호를 직접 정합니다. 이메일 인증은 없습니다.' }), inviteForm, waiting,
+      make('h3', { textContent: '참가자' }), ...members, make('h3', { textContent: '캠페인 설정' }), form, make('div', { className: 'actions' }, closeButton()));
+    paintInvites(waiting);
+  }
+  // 아직 쓰지 않은 초대 목록을 보여 준다
+  async function paintInvites(box) {
+    try {
+      const invites = (await api.loadInvites()).filter(invite => Date.parse(invite.expires_at) > Date.now());
+      box.replaceChildren(...invites.map(invite => make('div', { className: 'invite' }, make('span', { textContent: `${invite.display_name} · ${invite.reset_user ? '비밀번호 재설정' : '초대'} 대기 중 (${new Date(invite.expires_at).toLocaleDateString('ko-KR')}까지)` }), make('button', { type: 'button', className: 'plain', textContent: '취소', onclick: async () => { try { await api.cancelInvite(invite.id); paintInvites(box); } catch (error) { report('Admin', error); } } }))));
+    } catch (error) { report('Admin', error); }
+  }
+  // 새 초대 링크를 한 번만 보여 준다. 내 컴퓨터 파일로 열었다면 링크 대신 코드를 준다
+  function showCode(name, code, reset = false) {
+    const online = location.protocol.startsWith('http'), value = online ? `${location.href.split('#')[0]}#invite=${code}` : code, box = make('input', { id: 'inviteValue', readOnly: true, value });
+    open(make('h2', { textContent: `${name}님의 ${reset ? '비밀번호 재설정' : '초대'} ${online ? '링크' : '코드'}` }), make('p', { textContent: `${name}님에게만 보내 주세요. 한 번만 쓸 수 있고 7일 뒤 만료됩니다. 이 창을 닫으면 다시 볼 수 없습니다.` }), box,
+      make('div', { className: 'actions' }, make('button', { type: 'button', className: 'plain', textContent: '관리로 돌아가기', onclick: admin }), make('button', { type: 'button', textContent: '복사', onclick: async () => { try { await navigator.clipboard.writeText(value); toast('복사했습니다'); } catch { box.select(); toast('글자를 선택했습니다. Ctrl+C로 복사해 주세요'); } } })));
+  }
+
+  // 역할에 맞는 사용법을 보여 준다
+  function help() {
+    const role = store.role(), canPlay = role === 'admin' || role === 'player';
+    const guides = [
+      role === 'admin' && ['캐릭터 준비', '"진행 > 파티"에서 플레이어 캐릭터를 만들고, 시트 위쪽에서 담당 플레이어를 정합니다. 참가자 초대와 역할 변경은 "관리"에서 합니다.'],
+      role === 'admin' && ['진행', '화면 맨 위의 "진행"을 누르면 옆에 열립니다. 파티의 HP와 상시 감지를 한눈에 보고, 적을 추가해 전투 순서를 관리합니다. 숨긴 적과 적의 HP, 키퍼 메모는 플레이어에게 보이지 않습니다.'],
+      role === 'admin' && ['룰에 맞춘 도구', '몬스터 도감에서 적을 넣으면 난이도와 공격 버튼이 함께 나옵니다. 상태 이상, 죽음 내성, 집중 DC, 휴식, 단체 판정도 진행 화면에서 처리합니다.'],
+      role === 'admin' && ['등장인물(NPC)', '화면 맨 위의 "인물"에서 이름만 적으면 바로 그 인물로 말할 수 있습니다. "자세히 정하고 만들기"를 누르면 외모, 말투, 목적, 전투 수치까지 처음부터 정합니다. 태도와 비밀 메모는 키퍼만 보고, 역할·장소·소개는 모두에게 보입니다. 정체를 숨기면 "알 수 없는 인물"로 나옵니다.'],
+      role === 'admin' && ['개인·단체 진행', '"진행 > 개인·단체"에서 참가자를 골라 장면을 만듭니다. 참가자와 키퍼만 볼 수 있고, 원하면 모두에게 공개할 수 있습니다.'],
+      role === 'admin' && ['비밀 굴림', '주사위 판에서 "비밀 굴림"을 켜면 결과가 키퍼에게만 보입니다.'],
+      canPlay ? ['시트 작성', '종이 시트의 칸에 바로 적으면 자동으로 저장됩니다. 이미 작성한 PDF는 "PDF 불러오기"로 한 번에 넣을 수 있습니다. 능력치 점수와 레벨을 넣으면 파란색 숫자는 자동으로 계산됩니다. 다른 값을 쓰려면 직접 적고, 지우면 자동 계산으로 돌아갑니다.'] : ['보기', '왼쪽 캐릭터 옆의 "시트"를 누르면 채팅 옆에 열립니다. 내용이 바뀌면 바로 보입니다.'],
+      canPlay && ['주사위', '입력창 위의 "판정 굴리기"에서 기술, 내성, 무기를 고르면 바로 굴립니다. 키퍼가 판정을 요청하면 글 아래 버튼을 눌러도 됩니다.'],
+      ['이야기', canPlay ? '말하는 사람과 종류를 고르고 Enter로 보냅니다. 줄바꿈은 Shift+Enter입니다. /r 2d6+3 피해 처럼 입력해도 주사위를 굴립니다.' : '왼쪽에서 이야기를 고르면 진행 중인 내용을 읽을 수 있습니다.'],
+      role === 'player' && ['개인 진행', '왼쪽 "개인 진행"의 내 캐릭터를 누르면 키퍼와 둘이서만 진행하는 이야기가 열립니다.'],
+      ['등장인물', '화면 맨 위의 "인물"이나 채팅의 사진을 누르면 지금까지 만난 인물의 소개를 볼 수 있습니다.'],
+      role === 'admin' && ['글 지우기', '글에 마우스를 올려 "삭제"를 누르거나, 채팅 위의 "글 지우기"로 여러 개를 골라 지웁니다. 채널 전체를 비울 수도 있습니다. 글은 키퍼만 지울 수 있습니다.'],
+      ['룰', '화면 맨 위의 "룰"에서 플레이어 파트와 키퍼 파트로 나눈 기본 룰을 찾을 수 있습니다.'],
+      !store.state.userId && ['참여', '플레이어라면 키퍼에게 받은 초대 링크로 가입하고, 다음부터는 아이디로 로그인해 주세요.'],
+    ].filter(Boolean);
+    open(make('h2', { textContent: '사용법' }), ...guides.map(([title, text]) => make('section', { className: 'guide' }, make('h3', { textContent: title }), make('p', { textContent: text }))), make('div', { className: 'actions' }, closeButton('확인')));
+  }
+
+  return { open, confirm, login, join, account, admin, help };
+})();
