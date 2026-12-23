@@ -17,6 +17,8 @@ TRPG.store = (() => {
   // 채널 번호를 데이터베이스의 두 칸(캐릭터 채널, 장면)으로 나눈다
   const placeOf = channelId => state.scenes.has(channelId) ? { channel_id: null, scene_id: channelId } : { channel_id: channelId || null, scene_id: null };
   const channelOf = row => row.scene_id ?? row.channel_id ?? null;
+  // 키퍼는 언제나, 플레이어는 자기 캐릭터가 없을 때 하나를 만들 수 있다
+  const canCreateHero = () => isAdmin() || (role() === 'player' && !heroes().some(character => character.owner_id === state.userId));
   const isNpc = id => state.characters.get(id)?.kind === 'npc';
   const heroes = () => [...state.characters.values()].filter(character => character.kind !== 'npc');
   const npcs = () => [...state.characters.values()].filter(character => character.kind === 'npc');
@@ -34,5 +36,5 @@ TRPG.store = (() => {
     return box;
   }
 
-  return { state, role, isAdmin, canEdit, canPost, canSeeStory, placeOf, channelOf, isNpc, heroes, npcs, myCharacters, characterName, memberName, channelName, avatar };
+  return { state, role, isAdmin, canEdit, canPost, canSeeStory, canCreateHero, placeOf, channelOf, isNpc, heroes, npcs, myCharacters, characterName, memberName, channelName, avatar };
 })();

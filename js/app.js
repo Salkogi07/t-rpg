@@ -39,6 +39,11 @@ TRPG.app = (() => {
   }
   // 플레이어의 "내 시트"가 가리키는 캐릭터를 돌려준다
   const myHeroId = () => store.role() === 'player' ? store.heroes().find(({ id }) => store.canEdit(id))?.id ?? null : null;
+  // 시트 화면에서 다른 캐릭터의 시트로 바꾸는 목록을 채운다. 남의 시트는 읽기만 된다
+  function paintSheetPick() {
+    const list = store.heroes(), now = state.characters.get(state.characterId); if (now && !list.includes(now)) list.push(now);
+    TRPG.util.fillSelect(byId('sheetPick'), list.map(({ id, owner_id: owner }) => [id, store.characterName(id) + (owner && owner === state.userId ? ' (내 시트)' : owner ? ` (${store.memberName(owner)})` : '')]), state.characterId);
+  }
   // 도구 버튼을 누르면 열고, 다시 누르면 닫는다. 남의 시트를 보던 중이면 내 시트로 바꾼다
   function toggleDock(name) {
     const mine = myHeroId();
@@ -52,7 +57,7 @@ TRPG.app = (() => {
     document.body.dataset.dock = dock || ''; byId('dock').hidden = !dock; byId('dockTitle').textContent = dock === 'sheet' && hasSheet ? store.characterName(state.characterId) + '의 시트' : DOCK_NAMES[dock] || ''; byId('mainTabs').hidden = !readable; byId('dockBack').hidden = dock !== 'sheet' || !store.isAdmin();
     byId('tray').hidden = dock !== 'dice'; byId('keeperView').hidden = dock !== 'keeper'; byId('rulesView').hidden = dock !== 'rules'; byId('npcView').hidden = dock !== 'npcs'; byId('sheetView').hidden = dock !== 'sheet' || !hasSheet;
     byId('bottomNav').hidden = !readable; byId('dockWide').textContent = document.body.classList.contains('dockWide') ? '채팅과 함께 보기' : '크게 보기';
-    if (dock === 'sheet') { if (hasSheet) TRPG.sheet.paint(); else byId('dockTitle').textContent = '아직 캐릭터가 없습니다'; }
+    if (dock === 'sheet') { if (hasSheet) { paintSheetPick(); TRPG.sheet.paint(); } else byId('dockTitle').textContent = '아직 캐릭터가 없습니다'; }
     if (dock === 'keeper') { TRPG.keeper.paint(); TRPG.scenes.paint(); }
     if (dock === 'npcs') TRPG.npcs.paint();
     document.querySelectorAll('[data-dock-toggle]').forEach(button => button.setAttribute('aria-pressed', button.dataset.dockToggle === dock));
@@ -89,13 +94,14 @@ TRPG.app = (() => {
       const most = TRPG.rules.toNumber(data.hpMax), { share, state: level } = TRPG.rules.hpShare(data.hp, data.hpMax), fill = make('i', { className: level }); fill.style.width = share + '%';
       const ill = [...(Array.isArray(data.conditions) ? data.conditions : []), TRPG.rules.toNumber(data.exhaustion) > 0 && `소진 ${data.exhaustion}`].filter(Boolean).join(', '), visible = store.canSeeStory(id);
       const who = owner ? store.memberName(owner) + (owner === state.userId ? ' (나)' : '') : '담당 없음';
-      return channel(id, store.characterName(id), most ? `HP ${data.hp || 0}/${most} · ${who}` : who, store.avatar(id), make('span', { className: 'channelExtra' }, ill && make('small', { className: 'ill', textContent: ill }), most && make('em', { className: 'hpBar' }, fill)), visible ? { sheet: !store.canEdit(id) } : { open: () => openSheet(id) });
+      return channel(id, store.characterName(id), most ? `HP ${data.hp || 0}/${most} · ${who}` : who, store.avatar(id), make('span', { className: 'channelExtra' }, ill && make('small', { className: 'ill', textContent: ill }), most && make('em', { className: 'hpBar' }, fill)), { sheet: !store.canEdit(id), ...(!visible && { open: () => openSheet(id) }) });
     };
     const sceneRow = scene => channel(scene.id, scene.name, TRPG.scenes.memberText(scene), sign(TRPG.scenes.isSolo(scene) ? '1' : '#'));
     const scenes = [...state.scenes.values()], live = scenes.filter(scene => !scene.is_closed), closed = scenes.filter(scene => scene.is_closed), heroes = store.heroes(), stories = heroes.filter(({ id }) => store.canSeeStory(id)), others = heroes.filter(({ id }) => !store.canSeeStory(id));
     const section = (title, rows) => rows.length ? [make('h3', { textContent: title }), ...rows] : [], wasOpen = byId('closedScenes')?.open ?? closed.some(scene => scene.id === state.channelId);
     byId('sidebar').replaceChildren(...section('단체 진행', [channel(null, '전체 이야기', '모두 함께', sign('#')), ...live.filter(scene => !TRPG.scenes.isSolo(scene)).map(sceneRow)]),
-      ...section('개인 진행', [...stories.map(heroRow), ...live.filter(TRPG.scenes.isSolo).map(sceneRow)]), ...section('다른 캐릭터', others.map(heroRow)),
+      ...section('개인 진행', [...stories.map(heroRow), ...live.filter(TRPG.scenes.isSolo).map(sceneRow)]), ...section('다른 캐릭터 (누르면 시트)', others.map(heroRow)),
+      ...(store.canCreateHero() ? [make('button', { type: 'button', className: 'add', textContent: store.isAdmin() ? '플레이어 캐릭터 만들기' : '내 캐릭터 만들기', onclick: addCharacter })] : []),
       ...(closed.length ? [make('details', { id: 'closedScenes', open: wasOpen }, make('summary', { textContent: `끝난 장면 ${closed.length}` }), ...closed.map(sceneRow))] : []));
   }
   // 채널을 바꾼다. 시트를 열어 둔 상태면 그 캐릭터의 시트로 함께 바뀐다
@@ -104,12 +110,8 @@ TRPG.app = (() => {
     if (NARROW.matches) state.dock = null;
     paint(); TRPG.chat.load();
   }
-  // 키퍼가 빈 캐릭터를 만든다
-  async function addCharacter(event) {
-    const button = event.target; button.disabled = true;
-    try { const character = await api.createCharacter(); state.characters.set(character.id, character); openSheet(character.id); byId('f-name').focus(); } catch (error) { report('App', error); }
-    button.disabled = false;
-  }
+  // 캐릭터 만들기 창을 연다. 자세한 내용은 만든 뒤 시트에서 채운다
+  const addCharacter = () => TRPG.dialogs.createHero(character => { state.characters.set(character.id, character); if (!store.isAdmin()) state.channelId = null; openSheet(character.id); });
   // 삭제된 캐릭터를 상태에서 없앤다
   function removeCharacter(id) { if (state.characters.delete(id)) paint(); }
 
@@ -184,6 +186,7 @@ TRPG.app = (() => {
     document.querySelectorAll('[data-dock-toggle]').forEach(button => { button.onclick = () => toggleDock(button.dataset.dockToggle); });
     document.querySelectorAll('[data-go]').forEach(button => { button.onclick = () => button.dataset.go === 'sheet' && myHeroId() ? openSheet(myHeroId()) : openDock(button.dataset.go); });
     byId('dockBack').onclick = () => TRPG.keeper.openSection('party');
+    byId('sheetPick').onchange = event => openSheet(event.target.value);
     byId('dockClose').onclick = () => openDock(null);
     byId('dockWide').onclick = () => { remember.set('dockWide', document.body.classList.toggle('dockWide')); paintDock(); };
     byId('openAdmin').onclick = TRPG.dialogs.admin; byId('openAccount').onclick = () => state.userId ? TRPG.dialogs.account() : TRPG.dialogs.login();

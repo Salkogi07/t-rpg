@@ -171,7 +171,7 @@ TRPG.chat = (() => {
   // 전체 이야기의 맨 처음에 모험 그림과 안내를 보여 준다
   function opening() {
     return make('div', { className: 'opening' }, make('img', { src: 'img/hero.svg', alt: '' }), make('div', {}, make('h2', { textContent: store.state.settings?.campaign_name || '새로운 모험' }), make('p', { textContent: '이곳에서 모험이 시작됩니다.' }),
-      store.isAdmin() && !store.heroes().length && make('button', { type: 'button', textContent: '첫 캐릭터 만들기', onclick: TRPG.app.addCharacter })));
+      store.canCreateHero() && (!store.isAdmin() || !store.heroes().length) && make('button', { type: 'button', textContent: store.isAdmin() ? '첫 캐릭터 만들기' : '내 캐릭터 만들기', onclick: TRPG.app.addCharacter })));
   }
 
   // 말하는 사람에 맞는 메시지 종류만 보여 준다

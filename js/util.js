@@ -41,6 +41,7 @@ TRPG.util = (() => {
   function explain(error) {
     const code = error?.code, text = String(error?.message || '');
     if (code === '42501' || error?.statusCode === '403' || /row-level security/.test(text)) return '이 작업을 할 권한이 없습니다';
+    if (/character_exists/.test(text)) return '이미 내 캐릭터가 있습니다. 더 필요하면 키퍼에게 부탁해 주세요';
     if (/rate_limited/.test(text)) return '너무 빠릅니다. 잠시 뒤 다시 시도해 주세요';
     if (/Invalid login credentials/i.test(text)) return '아이디 또는 비밀번호가 맞지 않습니다';
     const join = { invalid_code: '초대 코드가 맞지 않거나 이미 사용했거나 만료되었습니다. 키퍼에게 새 초대를 부탁해 주세요', id_taken: '이미 있는 아이디입니다. 다른 아이디를 정해 주세요', invalid_id: '아이디는 영문 소문자, 숫자, 밑줄로 3~20자여야 합니다', weak_password: '비밀번호는 4자 이상이어야 합니다' }[code];

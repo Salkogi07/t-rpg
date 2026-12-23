@@ -41,7 +41,7 @@
     <section id="sheetView" hidden>
       <div class="sheetTools">
         <div class="portrait"><div id="portraitImage"></div><div class="editOnly"><button type="button" id="pickPortrait" class="plain">사진 변경</button><button type="button" id="dropPortrait" class="plain">삭제</button><input type="file" id="portraitFile" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="프로필 사진 파일" hidden></div></div>
-        <div class="toolRows"><div class="bar"><p id="sheetMode"></p><div class="actions" id="sheetActions"></div></div>
+        <div class="toolRows"><div class="bar"><select id="sheetPick" aria-label="볼 시트 고르기"></select><p id="sheetMode"></p><div class="actions" id="sheetActions"></div></div>
           <div class="bar"><div class="hpTools editOnly"><button type="button" id="hpDamage">피해</button><input id="hpAmount" inputmode="numeric" maxlength="3" value="1" autocomplete="off" aria-label="HP 변경량"><button type="button" id="hpHeal">회복</button></div>
             <button type="button" id="importPdf" class="plain editOnly">PDF 불러오기</button><input type="file" id="pdfFile" accept="application/pdf" aria-label="작성한 시트 PDF" hidden>
             <div class="view"><button type="button" class="plain" data-page="1">1쪽</button><button type="button" class="plain" data-page="2">2쪽</button><button type="button" id="zoomOut" class="plain" aria-label="축소">−</button><span id="zoomValue"></span><button type="button" id="zoomIn" class="plain" aria-label="확대">+</button></div></div></div>

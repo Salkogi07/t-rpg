@@ -19,6 +19,19 @@ TRPG.dialogs = (() => {
     });
   }
 
+  // 플레이어 캐릭터를 만드는 창을 연다. 키퍼는 담당 플레이어도 함께 정한다
+  function createHero(onCreated) {
+    const admin = store.isAdmin(), input = (placeholder, properties = {}) => make('input', { maxLength: 60, autocomplete: 'off', placeholder, ...properties });
+    const name = input('예: 아리아', { required: true, id: 'heroName' }), species = input('예: 엘프'), job = input('예: 위저드'), level = make('input', { type: 'number', min: 1, max: 20, value: 1, required: true }), owner = make('select', { id: 'heroOwner' }), submit = make('button', { textContent: '만들기' });
+    fillSelect(owner, [['', '나중에 정하기'], ...[...store.state.profiles.values()].filter(profile => profile.role === 'player').map(profile => [profile.id, profile.display_name])], '');
+    open(make('form', { onsubmit: async event => {
+      event.preventDefault(); const data = Object.fromEntries(Object.entries({ name: name.value, species: species.value, class: job.value, level: level.value }).map(([key, value]) => [key, value.trim()]).filter(([, value]) => value)); if (!data.name) return;
+      submit.disabled = true;
+      try { const character = admin ? await api.createCharacter(data, false, 'pc', owner.value || null) : await api.createMyCharacter(data); dialog.close(); onCreated(character); toast('만들었습니다. 나머지는 시트에서 채워 주세요'); } catch (error) { report('Character', error); submit.disabled = false; }
+    } }, make('h2', { textContent: admin ? '플레이어 캐릭터 만들기' : '내 캐릭터 만들기' }), make('p', { textContent: '이름만 정해도 됩니다. 능력치, HP, 무기 등은 다음에 열리는 시트에서 적거나 PDF로 불러옵니다.' }), field('이름', name), field('종족', species), field('클래스', job), field('레벨', level), admin && field('담당 플레이어', owner), make('div', { className: 'actions' }, closeButton('취소'), submit)));
+    name.focus();
+  }
+
   // 로그인 창을 연다
   function login() {
     const loginId = make('input', { required: true, autocomplete: 'username', autocapitalize: 'none', spellcheck: false }), password = make('input', { type: 'password', required: true, autocomplete: 'current-password' }), note = make('p', { className: 'error', role: 'alert' }), submit = make('button', { textContent: '로그인' });
@@ -116,12 +129,14 @@ TRPG.dialogs = (() => {
   function help() {
     const role = store.role(), canPlay = role === 'admin' || role === 'player';
     const guides = [
-      role === 'admin' && ['캐릭터 준비', '"진행 > 파티"에서 플레이어 캐릭터를 만들고, 시트 위쪽에서 담당 플레이어를 정합니다. 참가자 초대와 역할 변경은 "관리"에서 합니다.'],
+      role === 'admin' && ['캐릭터 준비', '왼쪽 목록 아래의 "플레이어 캐릭터 만들기"로 만들고 담당 플레이어를 정합니다. 플레이어도 자기 캐릭터를 하나씩 직접 만들 수 있습니다. 참가자 초대와 역할 변경은 "관리"에서 합니다.'],
       role === 'admin' && ['진행', '화면 맨 위의 "진행"을 누르면 옆에 열립니다. 파티의 HP와 상시 감지를 한눈에 보고, 적을 추가해 전투 순서를 관리합니다. 숨긴 적과 적의 HP, 키퍼 메모는 플레이어에게 보이지 않습니다.'],
       role === 'admin' && ['룰에 맞춘 도구', '몬스터 도감에서 적을 넣으면 난이도와 공격 버튼이 함께 나옵니다. 상태 이상, 죽음 내성, 집중 DC, 휴식, 단체 판정도 진행 화면에서 처리합니다.'],
       role === 'admin' && ['등장인물(NPC)', '화면 맨 위의 "인물"에서 이름만 적으면 바로 그 인물로 말할 수 있습니다. "자세히 정하고 만들기"를 누르면 외모, 말투, 목적, 전투 수치까지 처음부터 정합니다. 태도와 비밀 메모는 키퍼만 보고, 역할·장소·소개는 모두에게 보입니다. 정체를 숨기면 "알 수 없는 인물"로 나옵니다.'],
       role === 'admin' && ['개인·단체 진행', '"진행 > 개인·단체"에서 참가자를 골라 장면을 만듭니다. 참가자와 키퍼만 볼 수 있고, 원하면 모두에게 공개할 수 있습니다.'],
       role === 'admin' && ['비밀 굴림', '주사위 판에서 "비밀 굴림"을 켜면 결과가 키퍼에게만 보입니다.'],
+      role === 'player' && ['내 캐릭터', '왼쪽 목록 아래의 "내 캐릭터 만들기"로 한 명을 만들 수 있습니다. 더 필요하면 키퍼에게 부탁해 주세요.'],
+      role === 'player' && ['다른 사람 시트', '왼쪽 "다른 캐릭터"를 누르거나, 시트 위의 이름 칸에서 고르면 볼 수 있습니다. 고치는 것은 담당 플레이어와 키퍼만 할 수 있습니다.'],
       canPlay ? ['시트 작성', '종이 시트의 칸에 바로 적으면 자동으로 저장됩니다. 이미 작성한 PDF는 "PDF 불러오기"로 한 번에 넣을 수 있습니다. 능력치 점수와 레벨을 넣으면 파란색 숫자는 자동으로 계산됩니다. 다른 값을 쓰려면 직접 적고, 지우면 자동 계산으로 돌아갑니다.'] : ['보기', '왼쪽 캐릭터 옆의 "시트"를 누르면 채팅 옆에 열립니다. 내용이 바뀌면 바로 보입니다.'],
       canPlay && ['주사위', '입력창 위의 "판정 굴리기"에서 기술, 내성, 무기를 고르면 바로 굴립니다. 키퍼가 판정을 요청하면 글 아래 버튼을 눌러도 됩니다.'],
       ['이야기', canPlay ? '말하는 사람과 종류를 고르고 Enter로 보냅니다. 줄바꿈은 Shift+Enter입니다. /r 2d6+3 피해 처럼 입력해도 주사위를 굴립니다.' : '왼쪽에서 이야기를 고르면 진행 중인 내용을 읽을 수 있습니다.'],
@@ -134,5 +149,5 @@ TRPG.dialogs = (() => {
     open(make('h2', { textContent: '사용법' }), ...guides.map(([title, text]) => make('section', { className: 'guide' }, make('h3', { textContent: title }), make('p', { textContent: text }))), make('div', { className: 'actions' }, closeButton('확인')));
   }
 
-  return { open, confirm, login, join, account, admin, help };
+  return { open, createHero, confirm, login, join, account, admin, help };
 })();
