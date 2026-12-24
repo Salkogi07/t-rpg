@@ -189,11 +189,13 @@ TRPG.chat = (() => {
   }
 
   // 대화 목록을 그린다. 맨 아래를 보고 있었다면 새 글을 따라간다
+  // 전투 화면이 자동으로 올린 글인지 확인한다
+  const isCombatLog = row => row.kind === 'narration' && row.body.startsWith(TRPG.combatLog.PREFIX);
   function paintTimeline(forceBottom = false) {
-    const box = byId('timeline'), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80, nodes = [];
+    const box = byId('timeline'), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 180, nodes = [];
     if (hasMore) nodes.push(make('button', { type: 'button', className: 'plain older', textContent: '이전 대화 불러오기', onclick: event => loadOlder(event.target) }));
     if (!hasMore && !store.state.channelId) nodes.push(opening());
-    const filter = byId('timelineFilter').value, isTable = entry => entry.type === 'roll' || entry.row.kind === 'ooc', shown = entries.filter(entry => filter === 'all' || isTable(entry) === (filter === 'table'));
+    const filter = byId('timelineFilter').value, isTable = entry => entry.type === 'roll' || entry.row.kind === 'ooc' || isCombatLog(entry.row), shown = entries.filter(entry => filter === 'all' || isTable(entry) === (filter === 'table'));
     if (!shown.length) nodes.push(make('p', { className: 'empty', textContent: entries.length ? '고른 종류의 글이 없습니다.' : '아직 이야기가 없습니다. 첫 장면을 열어 보세요.' }));
     let previous = null, previousDay = '';
     for (const entry of shown) {
@@ -216,6 +218,10 @@ TRPG.chat = (() => {
     const mine = row.author_id === store.state.userId, tools = make('div', { className: 'tools' });
     if (mine && store.canPost(store.channelOf(row))) tools.append(make('button', { type: 'button', textContent: '수정', onclick: () => startEditing(row) }));
     if (store.isAdmin()) tools.append(make('button', { type: 'button', textContent: '삭제', onclick: () => remove(row) }));
+    if (isCombatLog(row)) {
+      const line = value => make('p', { className: value.startsWith('▶') ? 'turnLine' : value.startsWith('■') ? 'roundLine' : '', textContent: value.replace(/^■ /, '') });
+      return make('article', { className: 'message combatLog' }, ...row.body.slice(TRPG.combatLog.PREFIX.length).split('\n').map(line), store.isAdmin() && make('div', { className: 'tools' }, make('button', { type: 'button', textContent: '삭제', onclick: () => remove(row) })));
+    }
     if (row.kind === 'narration') return make('article', { className: 'message narration' }, text, requestedRoll(row), tools);
     return make('article', { className: `message ${row.kind}${joined ? ' joined' : ''}` }, joined ? make('time', { textContent: clock(row) }) : avatarOf(row.character_id, name),
       make('div', { className: 'content' }, !joined && make('header', {}, make('b', { textContent: name }), row.character_id && make('small', { textContent: store.isNpc(row.character_id) ? store.state.characters.get(row.character_id).data.npcRole || '등장인물' : store.memberName(row.author_id) }), row.kind === 'ooc' && make('small', { className: 'tag', textContent: '잡담' }), make('time', { textContent: clock(row) })), text), tools);

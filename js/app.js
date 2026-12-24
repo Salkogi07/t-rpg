@@ -164,7 +164,7 @@ TRPG.app = (() => {
   // 로그인한 사람이 바뀔 때마다 연결을 새로 만든다
   function startSession(userId) {
     session += 1; const number = session;
-    stopLive?.(); state.userId = userId; ready = false; state.rolls = []; TRPG.chat.reset(); TRPG.keeper.reset(); TRPG.npcs.reset(); reload();
+    stopLive?.(); state.userId = userId; ready = false; state.rolls = []; TRPG.chat.reset(); TRPG.keeper.reset(); TRPG.combatLog.reset(); TRPG.npcs.reset(); reload();
     stopLive = api.subscribe((table, payload) => { if (number === session && ready) LIVE_HANDLERS[table]?.(payload); }, status => {
       if (number !== session) return;
       if (status === 'SUBSCRIBED') reload();

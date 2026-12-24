@@ -61,5 +61,8 @@ TRPG.rules = (() => {
   // HP 비율을 막대 표시용 백분율과 상태 이름으로 바꾼다
   function hpShare(hp, hpMax) { const most = toNumber(hpMax), share = most > 0 ? Math.max(0, Math.min(100, (toNumber(hp) ?? 0) / most * 100)) : 0; return { share, state: share <= 25 ? 'low' : share <= 50 ? 'half' : '' }; }
 
-  return { ABILITIES, toNumber, derive, changeHp, hpShare, penalty, concentrationDc, markDeath, deathCount, clearDeath, longRest };
+  // 정확한 HP를 모르는 사람에게 보여 줄 겉모습. 데이터베이스의 private.vitality와 같은 기준이다
+  function vitality(hp, hpMax) { const now = toNumber(hp), most = toNumber(hpMax); return now === null || !most ? '' : now <= 0 ? '쓰러짐' : now * 2 <= most ? '피투성이' : now < most ? '다침' : '멀쩡함'; }
+
+  return { ABILITIES, toNumber, derive, changeHp, hpShare, vitality, penalty, concentrationDc, markDeath, deathCount, clearDeath, longRest };
 })();

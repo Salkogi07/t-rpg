@@ -23,7 +23,7 @@
   <main>
     <section id="notice"><h2 id="noticeTitle">불러오는 중</h2><p id="noticeText"></p><div id="noticeAction"></div></section>
     <section id="chatView" hidden>
-      <div class="chatHead"><h2 id="channelTitle"></h2><span id="channelNote"></span><div class="chatActions"><button type="button" id="channelSetting" class="plain" hidden></button><select id="timelineFilter" aria-label="보이는 글 고르기"><option value="all">모두 보기</option><option value="story">이야기만</option><option value="table">잡담·주사위만</option></select><button type="button" id="tidyChat" class="plain" hidden>글 지우기</button></div></div>
+      <div class="chatHead"><h2 id="channelTitle"></h2><span id="channelNote"></span><div class="chatActions"><button type="button" id="channelSetting" class="plain" hidden></button><select id="timelineFilter" aria-label="보이는 글 고르기"><option value="all">모두 보기</option><option value="story">이야기만</option><option value="table">잡담·주사위·전투만</option></select><button type="button" id="tidyChat" class="plain" hidden>글 지우기</button></div></div>
       <div id="tidyBar" hidden><b id="tidyCount"></b><button type="button" id="tidyDelete" class="danger">선택 삭제</button><button type="button" id="tidyClear" class="plain danger">채널 전체 비우기</button><button type="button" id="tidyDone" class="plain">끝내기</button></div>
       <div id="timeline" tabindex="0" aria-label="대화 내용"></div>
       <form id="composer">
@@ -71,6 +71,7 @@
 <script src="js/sheet-layout.js"></script>
 <script src="js/sheet.js"></script>
 <script src="js/chat.js"></script>
+<script src="js/combat-log.js"></script>
 <script src="js/keeper.js"></script>
 <script src="js/scenes.js"></script>
 <script src="js/npcs.js"></script>
