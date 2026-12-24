@@ -189,6 +189,17 @@ TRPG.chat = (() => {
   }
 
   // 대화 목록을 그린다. 맨 아래를 보고 있었다면 새 글을 따라간다
+  // 전투 기록 한 줄에서 피해, 회복, HP, 겉모습을 색으로 구분한다. 이름 부분은 건드리지 않는다
+  function combatLine(value) {
+    const cut = value.indexOf(': '); if (cut < 0 || value.startsWith('순서: ')) return make('p', { textContent: value });
+    const parts = value.slice(cut + 2).split(/(피해 \d+|회복 \d+|\(HP -?\d+\/\d+\)|\((?:멀쩡함|다침|피투성이|쓰러짐)\)|의식을 잃음|쓰러짐|사망)/).filter(Boolean).map(part => {
+      const hp = /^\(HP (-?\d+)\/(\d+)\)$/.exec(part), look = /^\((.+)\)$/.exec(part);
+      if (hp) return TRPG.util.hpMeter({ hp: hp[1], hpMax: hp[2] });
+      if (look) return TRPG.util.lookBadge(look[1]);
+      return /^(피해|의식|쓰러짐|사망)/.test(part) ? make('strong', { className: 'loss', textContent: part }) : /^회복/.test(part) ? make('strong', { className: 'gain', textContent: part }) : part;
+    });
+    return make('p', { className: 'eventLine' }, make('b', { textContent: value.slice(0, cut) }), ...parts);
+  }
   // 전투 화면이 자동으로 올린 글인지 확인한다
   const isCombatLog = row => row.kind === 'narration' && row.body.startsWith(TRPG.combatLog.PREFIX);
   function paintTimeline(forceBottom = false) {
@@ -219,7 +230,7 @@ TRPG.chat = (() => {
     if (mine && store.canPost(store.channelOf(row))) tools.append(make('button', { type: 'button', textContent: '수정', onclick: () => startEditing(row) }));
     if (store.isAdmin()) tools.append(make('button', { type: 'button', textContent: '삭제', onclick: () => remove(row) }));
     if (isCombatLog(row)) {
-      const line = value => make('p', { className: value.startsWith('▶') ? 'turnLine' : value.startsWith('■') ? 'roundLine' : '', textContent: value.replace(/^■ /, '') });
+      const line = value => value.startsWith('▶') || value.startsWith('■') ? make('p', { className: value.startsWith('▶') ? 'turnLine' : 'roundLine', textContent: value.replace(/^■ /, '') }) : combatLine(value);
       return make('article', { className: 'message combatLog' }, ...row.body.slice(TRPG.combatLog.PREFIX.length).split('\n').map(line), store.isAdmin() && make('div', { className: 'tools' }, make('button', { type: 'button', textContent: '삭제', onclick: () => remove(row) })));
     }
     if (row.kind === 'narration') return make('article', { className: 'message narration' }, text, requestedRoll(row), tools);

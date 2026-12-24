@@ -91,10 +91,10 @@ TRPG.app = (() => {
     };
     // 캐릭터 한 줄. 개인 이야기를 볼 수 없으면 눌렀을 때 시트가 열린다
     const heroRow = ({ id, data, owner_id: owner }) => {
-      const most = TRPG.rules.toNumber(data.hpMax), { share, state: level } = TRPG.rules.hpShare(data.hp, data.hpMax), fill = make('i', { className: level }); fill.style.width = share + '%';
+      const most = TRPG.rules.toNumber(data.hpMax);
       const ill = [...(Array.isArray(data.conditions) ? data.conditions : []), TRPG.rules.toNumber(data.exhaustion) > 0 && `소진 ${data.exhaustion}`].filter(Boolean).join(', '), visible = store.canSeeStory(id);
       const who = owner ? store.memberName(owner) + (owner === state.userId ? ' (나)' : '') : '담당 없음';
-      return channel(id, store.characterName(id), most ? `HP ${data.hp || 0}/${most} · ${who}` : who, store.avatar(id), make('span', { className: 'channelExtra' }, ill && make('small', { className: 'ill', textContent: ill }), most && make('em', { className: 'hpBar' }, fill)), { sheet: !store.canEdit(id), ...(!visible && { open: () => openSheet(id) }) });
+      return channel(id, store.characterName(id), who + (data.ac ? ` · 방어도 ${data.ac}` : ''), store.avatar(id), make('span', { className: 'channelExtra' }, most && TRPG.util.hpMeter(data), ill && make('small', { className: 'ill', textContent: ill })), { sheet: !store.canEdit(id), ...(!visible && { open: () => openSheet(id) }) });
     };
     const sceneRow = scene => channel(scene.id, scene.name, TRPG.scenes.memberText(scene), sign(TRPG.scenes.isSolo(scene) ? '1' : '#'));
     const scenes = [...state.scenes.values()], live = scenes.filter(scene => !scene.is_closed), closed = scenes.filter(scene => scene.is_closed), heroes = store.heroes(), stories = heroes.filter(({ id }) => store.canSeeStory(id)), others = heroes.filter(({ id }) => !store.canSeeStory(id));

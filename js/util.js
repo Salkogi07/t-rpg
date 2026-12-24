@@ -66,5 +66,14 @@ TRPG.util = (() => {
   // 보너스를 +2, -1 형태로 바꾼다
   const signed = value => (value >= 0 ? '+' : '') + value;
 
-  return { byId, make, fillSelect, segments, toast, explain, report, remember, signed };
+  // HP를 숫자가 적힌 굵은 막대로 만든다. 절반 이하는 노란색, 4분의 1 이하는 빨간색
+  function hpMeter({ hp, hpMax, hpTemp }) {
+    const { share, state } = TRPG.rules.hpShare(hp, hpMax), extra = TRPG.rules.toNumber(hpTemp), fill = make('i', { className: state }); fill.style.width = share + '%';
+    return make('span', { className: 'hpMeter' }, fill, make('b', { textContent: `HP ${hp || 0}/${hpMax || '-'}${extra > 0 ? ` +${extra}` : ''}` }));
+  }
+  // 겉모습(멀쩡함, 다침, 피투성이, 쓰러짐)을 색이 있는 표시로 만든다
+  const LOOK_CLASSES = { '멀쩡함': 'fine', '다침': 'hurtLook', '피투성이': 'bloody', '쓰러짐': 'fallen' };
+  const lookBadge = look => make('span', { className: 'look ' + (LOOK_CLASSES[look] || ''), textContent: look });
+
+  return { hpMeter, lookBadge, byId, make, fillSelect, segments, toast, explain, report, remember, signed };
 })();
