@@ -87,7 +87,7 @@ TRPG.app = (() => {
   // 채팅이 화면에 보이는지 확인한다 (읽음 표시용)
   const chatVisible = () => !document.hidden && byId('chatView').offsetParent !== null;
 
-  // 왼쪽 목록을 단체 진행, 개인 진행, 다른 캐릭터, 끝난 장면으로 나누어 그린다
+  // 왼쪽 목록을 단체 진행, 개인 진행, 다른 캐릭터로 나누어 그린다. 오래된 장과 끝난 장은 "모든 장 보기"에서 연다
   function paintSidebar() {
     const sign = text => make('span', { className: 'avatar', textContent: text });
     const channel = (id, title, note, icon, extra, { sheet = false, open = () => openChannel(id) } = {}) => {
@@ -102,15 +102,22 @@ TRPG.app = (() => {
       const who = owner ? store.memberName(owner) + (owner === state.userId ? ' (나)' : '') : '담당 없음';
       return channel(id, store.characterName(id), who + (data.ac ? ` · 방어도 ${data.ac}` : ''), store.avatar(id), make('span', { className: 'channelExtra' }, most && TRPG.util.hpMeter(data), ill && make('small', { className: 'ill', textContent: ill })), { sheet: !store.canEdit(id), ...(!visible && { open: () => openSheet(id) }) });
     };
-    const { isNested, childrenOf } = TRPG.scenes, sceneLine = (scene, mark) => channel(scene.id, scene.name, TRPG.scenes.memberText(scene) + (scene.parent_id && scene.is_closed ? ' · 끝남' : ''), sign(mark));
-    // 장 아래에 소장을 들여 써서 보여 준다. 키퍼에게는 소장 만들기 버튼도 보인다
-    const sceneRow = scene => { const row = sceneLine(scene, TRPG.scenes.isSolo(scene) ? '1' : '#'), children = childrenOf(scene.id).map(child => { const line = sceneLine(child, 'ㄴ'); line.classList.add('subScene'); return line; }); return [row, ...children, ...(store.isAdmin() && !scene.is_closed && !scene.parent_id ? [make('button', { type: 'button', className: 'addChild', textContent: `${scene.name}에 소장 만들기`, onclick: () => TRPG.scenes.openChild(scene.id) })] : [])]; };
-    const scenes = [...state.scenes.values()].filter(scene => !isNested(scene)), live = scenes.filter(scene => !scene.is_closed), closed = scenes.filter(scene => scene.is_closed), heroes = store.heroes(), stories = heroes.filter(({ id }) => store.canSeeStory(id)), others = heroes.filter(({ id }) => !store.canSeeStory(id));
-    const section = (title, rows) => rows.length ? [make('h3', { textContent: title }), ...rows] : [], wasOpen = byId('closedScenes')?.open ?? closed.some(scene => [state.channelId, state.scenes.get(state.channelId)?.parent_id].includes(scene.id));
-    byId('sidebar').replaceChildren(...section('단체 진행', [channel(null, '전체 이야기', '모두 함께', sign('#')), ...live.filter(scene => !TRPG.scenes.isSolo(scene)).flatMap(sceneRow)]),
-      ...section('개인 진행', [...stories.map(heroRow), ...live.filter(TRPG.scenes.isSolo).flatMap(sceneRow)]), ...section('다른 캐릭터 (누르면 시트)', others.map(heroRow)),
-      ...(store.canCreateHero() ? [make('button', { type: 'button', className: 'add', textContent: store.isAdmin() ? '플레이어 캐릭터 만들기' : '내 캐릭터 만들기', onclick: addCharacter })] : []),
-      ...(closed.length ? [make('details', { id: 'closedScenes', open: wasOpen }, make('summary', { textContent: `끝난 장면 ${closed.length}` }), ...closed.flatMap(sceneRow))] : []));
+    const { scenes: guide } = TRPG, live = guide.chapters(), solo = guide.soloScenes(), recent = guide.shorten(live), recentSolo = guide.shorten(solo), hiddenCount = live.length + solo.length - recent.length - recentSolo.length;
+    const sceneLine = (scene, mark) => { const line = channel(scene.id, scene.name, guide.memberText(scene) + (scene.is_closed ? ' · 끝남' : ''), sign(mark)); line.classList.add('scene'); return line; };
+    // 장 한 줄과 그 소장. 소장이 있으면 접고 펴는 버튼을, 키퍼가 보고 있는 장에는 소장 만들기 버튼을 붙인다
+    const sceneRow = scene => {
+      const row = sceneLine(scene, guide.isSolo(scene) ? '1' : '#'), children = guide.childrenOf(scene.id), folded = guide.isFolded(scene); if (!children.length && !(store.isAdmin() && guide.isHere(scene))) return [row];
+      if (children.length) {
+        const news = folded && children.some(({ id }) => TRPG.chat.isUnread(id)), fold = make('button', { type: 'button', className: 'foldScenes', textContent: `소장 ${children.length}`, title: folded ? '소장 펼치기' : '소장 접기', onclick: () => { guide.setFolded(scene.id, !folded); paintSidebar(); } }, news && make('i', { className: 'dot', ariaLabel: '새 이야기', role: 'img' }));
+        fold.setAttribute('aria-expanded', !folded); row.append(fold);
+      }
+      return [row, ...(folded ? [] : children.map(child => { const line = sceneLine(child, 'ㄴ'); line.classList.add('subScene'); return line; })), ...(store.isAdmin() && !scene.is_closed && guide.isHere(scene) ? [make('button', { type: 'button', className: 'addChild', textContent: '소장 만들기', onclick: () => guide.openChild(scene.id) })] : [])];
+    };
+    const heroes = store.heroes(), stories = heroes.filter(({ id }) => store.canSeeStory(id)), others = heroes.filter(({ id }) => !store.canSeeStory(id)), section = (title, rows) => rows.length ? [make('h3', { textContent: title }), ...rows] : [];
+    byId('sidebar').replaceChildren(make('div', { className: 'sideHead' }, make('h3', { textContent: '단체 진행' }), store.isAdmin() && make('button', { type: 'button', id: 'addChapter', textContent: '장 만들기', onclick: () => guide.openForm() })),
+      channel(null, '전체 이야기', '모두 함께', sign('#')), ...recent.flatMap(sceneRow), hiddenCount > 0 ? make('button', { type: 'button', id: 'allChapters', className: 'plain', textContent: `모든 장 보기 (${hiddenCount}개 더)`, onclick: guide.openList }) : '',
+      ...section('개인 진행', [...stories.map(heroRow), ...recentSolo.flatMap(sceneRow)]), ...section('다른 캐릭터 (누르면 시트)', others.map(heroRow)),
+      ...(store.canCreateHero() ? [make('button', { type: 'button', className: 'add', textContent: store.isAdmin() ? '플레이어 캐릭터 만들기' : '내 캐릭터 만들기', onclick: addCharacter })] : []));
   }
   // 채널을 바꾼다. 시트를 열어 둔 상태면 그 캐릭터의 시트로 함께 바뀐다
   function openChannel(id) {
