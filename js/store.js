@@ -1,7 +1,7 @@
 'use strict';
 // 여러 화면이 함께 보는 현재 상태와 권한 판단
 TRPG.store = (() => {
-  const state = { userId: null, settings: null, profiles: new Map(), characters: new Map(), scenes: new Map(), rolls: [], encounter: null, requests: [], shops: new Map(), shopItems: new Map(), maps: new Map(), dock: null, characterId: null, channelId: null };
+  const state = { userId: null, settings: null, profiles: new Map(), characters: new Map(), scenes: new Map(), rolls: [], encounter: null, requests: [], npcStats: new Map(), shops: new Map(), shopItems: new Map(), maps: new Map(), dock: null, characterId: null, channelId: null };
 
   const role = () => state.profiles.get(state.userId)?.role ?? null;
   const isAdmin = () => role() === 'admin';
@@ -22,6 +22,8 @@ TRPG.store = (() => {
   // 키퍼는 언제나, 플레이어는 자기 캐릭터가 없을 때 하나를 만들 수 있다
   const canCreateHero = () => isAdmin() || (role() === 'player' && !heroes().some(character => character.owner_id === state.userId));
   const isNpc = id => state.characters.get(id)?.kind === 'npc';
+  // 키퍼가 받은 등장인물의 능력치를 공개 정보와 합친다. 플레이어는 받은 능력치가 없어 공개 정보만 남는다
+  const withStats = (character, known = null) => character.kind === 'npc' && isAdmin() ? { ...character, data: { ...state.npcStats.get(character.id)?.data, ...known?.data, ...character.data } } : character;
   const heroes = () => [...state.characters.values()].filter(character => character.kind !== 'npc');
   const npcs = () => [...state.characters.values()].filter(character => character.kind === 'npc');
   const myCharacters = () => [...state.characters.values()].filter(character => canEdit(character.id));
@@ -42,5 +44,5 @@ TRPG.store = (() => {
     return box;
   }
 
-  return { isSceneClosed, partyIn, state, role, isAdmin, canEdit, canPost, canSeeStory, canCreateHero, placeOf, channelOf, isNpc, heroes, npcs, myCharacters, characterName, memberName, channelName, avatar };
+  return { isSceneClosed, partyIn, state, role, isAdmin, canEdit, canPost, canSeeStory, canCreateHero, placeOf, channelOf, isNpc, withStats, heroes, npcs, myCharacters, characterName, memberName, channelName, avatar };
 })();

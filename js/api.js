@@ -34,20 +34,22 @@ TRPG.api = (() => {
 
   // 화면에 필요한 기본 데이터를 한 번에 읽는다
   async function loadAll() {
-    const [settings, profiles, characters, rolls, encounter, scenes, shops, maps, requests] = await Promise.all([
+    const [settings, profiles, characters, rolls, encounter, scenes, shops, maps, requests, npcStats] = await Promise.all([
       unwrap(from('settings').select('*').maybeSingle()),
       unwrap(from('profiles').select('*').order('created_at')),
       unwrap(from('characters').select('*').order('created_at')),
       unwrap(from('dice_rolls').select('*').order('id', { ascending: false }).limit(30)),
       unwrap(from('encounter').select('*').maybeSingle()),
-      loadScenes(), loadShops(), loadMaps(), loadRequests(),
+      loadScenes(), loadShops(), loadMaps(), loadRequests(), loadNpcStats(),
     ]);
-    return { settings, profiles, characters, rolls, encounter, scenes, shops, maps, requests };
+    return { settings, profiles, characters, rolls, encounter, scenes, shops, maps, requests, npcStats };
   }
   const loadScenes = () => unwrap(from('scenes').select('*').order('created_at'));
   const loadMaps = () => unwrap(from('maps').select('*').order('created_at'));
   // 로그인하지 않은 사람은 참가 요청을 읽을 수 없으므로 묻지 않는다
   const loadRequests = async () => TRPG.store.state.userId ? unwrap(from('combat_requests').select('*').order('created_at')) : [];
+  // 등장인물의 HP와 능력치를 읽는다. 키퍼가 아니면 서버가 빈 목록을 준다
+  const loadNpcStats = async () => TRPG.store.state.userId ? unwrap(from('npc_stats').select('*')) : [];
   // 볼 수 있는 상점과 물품을 함께 읽는다. 닫힌 상점과 숨긴 물품은 서버가 보내지 않는다
   async function loadShops() { const [shops, items] = await Promise.all([unwrap(from('shops').select('*').order('created_at')), unwrap(from('shop_items').select('*').order('created_at'))]); return { shops, items }; }
 
@@ -68,7 +70,7 @@ TRPG.api = (() => {
   // 표의 변경을 실시간으로 받는다
   function subscribe(onChange, onStatus) {
     const channel = client.channel('trpg-live');
-    for (const table of ['settings', 'profiles', 'characters', 'messages', 'dice_rolls', 'encounter', 'scenes', 'live_revisions'])
+    for (const table of ['settings', 'profiles', 'characters', 'messages', 'dice_rolls', 'encounter', 'scenes', 'live_revisions', 'npc_stats'])
       channel.on('postgres_changes', { event: '*', schema: 'public', table }, payload => onChange(table, payload));
     channel.subscribe(onStatus);
     return () => client.removeChannel(channel);

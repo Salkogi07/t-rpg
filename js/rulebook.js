@@ -20,17 +20,18 @@ TRPG.rulebook = (() => {
   ];
   const BUDGET = [[50, 75, 100], [100, 150, 200], [150, 225, 400], [250, 375, 500], [500, 750, 1100], [600, 1000, 1400], [750, 1300, 1700], [1000, 1700, 2100], [1300, 2000, 2600], [1600, 2300, 3100], [1900, 2900, 4100], [2200, 3700, 4700], [2600, 4200, 5400], [2900, 4900, 6200], [3300, 5400, 7800], [3800, 6100, 9800], [4500, 7200, 11700], [5000, 8700, 14200], [5500, 10700, 17200], [6400, 13200, 22000]];
   const CREDIT = 'This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.';
-  const PARTS = [['player', '플레이어'], ['keeper', '키퍼'], ['monster', '몬스터']];
+  // [열쇠, 이름, 키퍼만 보는지]
+  const PARTS = [['player', '플레이어'], ['keeper', '키퍼'], ['monster', '몬스터', true]], KEEPER_ONLY = new Set(PARTS.filter(([, , keeperOnly]) => keeperOnly).map(([key]) => key));
   // 목차의 묶음: 어느 탭에 나오는지와 이름
   const GROUPS = [
     { id: 'play', part: 'player', name: '게임 진행' }, { id: 'create', part: 'player', name: '캐릭터 만들기' }, { id: 'classes', part: 'player', name: '캐릭터 클래스' }, { id: 'origins', part: 'player', name: '배경과 종족' }, { id: 'feats', part: 'player', name: '재주' },
     { id: 'gear', part: 'player', name: '장비' }, { id: 'spells', part: 'player', name: '주문' }, { id: 'glossary', part: 'player', name: '룰 용어집' }, { id: 'run', part: 'keeper', name: '진행과 준비' }, { id: 'magicItems', part: 'keeper', name: '마법 물품' }, { id: 'monsters', part: 'monster', name: '몬스터 능력치표' },
   ];
-  const DATA_FILES = ['rules-play', 'rules-character', 'spells', 'magic-items', 'stat-blocks'].map(name => `js/data/${name}.js`);
+  const DATA_FILES = ['rules-play', 'rules-character', 'spells', 'magic-items'].map(name => `js/data/${name}.js`);
   const RESULT_PAGE = 30, SEARCH_DELAY_MS = 150, WIDE_COLUMNS = 5;
   const CLASS_NAMES = ['바드', '클레릭', '드루이드', '팔라딘', '레인저', '소서러', '워록', '위저드'], RARITIES = ['일반', '고급', '희귀', '매우 희귀', '전설', '아티팩트', '종류마다 다름'], FRACTIONS = { 0.125: '1/8', 0.25: '1/4', 0.5: '1/2' };
   const CHALLENGE_BANDS = [[0, 0.5, '도전 지수 0~1/2'], [1, 2, '도전 지수 1~2'], [3, 4, '도전 지수 3~4'], [5, 8, '도전 지수 5~8'], [9, 12, '도전 지수 9~12'], [13, 30, '도전 지수 13 이상']];
-  let chapters = null;
+  const loadedChapters = new Map();
 
   // ---------- 자료를 장으로 바꾸기 ----------
   // 항목은 [제목, 내용, 검색어, { tags, open }]. 내용은 글, 표 { head, rows }, 작은 글 { note }, 능력치표 { block }이나 그 배열이다
@@ -46,24 +47,24 @@ TRPG.rulebook = (() => {
       [{ note: `${item.english} · ${TRPG.catalog.GROUPS[item.group]} · ${TRPG.util.money(item.price)}${item.weight ? ' · ' + TRPG.util.pounds(item.weight) : ''}` }, item.facts.map(([title, value]) => `${title} ${value}`).join(' · '), item.text], item.terms.join(' '), { tags: [TRPG.catalog.GROUPS[item.group]], open: item.id }]) }; })];
   const byName = (a, b) => a.name.localeCompare(b.name, 'ko');
 
-  // 자료 파일을 한 번만 불러와 목차 순서대로 장을 만든다
-  async function load() {
-    if (chapters) return chapters;
-    await Promise.all(DATA_FILES.map(TRPG.util.loadScript));
-    const all = [...TRPG.playRules, ...TRPG.characterRules, ...gearChapters(), ...spellChapters(), ...magicItemChapters(), ...monsterChapters()];
+  // 자료 파일을 불러와 목차 순서대로 장을 만든다. 몬스터 자료는 키퍼일 때만 불러온다
+  async function load(forKeeper) {
+    if (loadedChapters.has(forKeeper)) return loadedChapters.get(forKeeper);
+    await Promise.all([...DATA_FILES.map(TRPG.util.loadScript), forKeeper && TRPG.statBlock.load()]);
+    const all = [...TRPG.playRules, ...TRPG.characterRules, ...gearChapters(), ...spellChapters(), ...magicItemChapters(), ...(forKeeper ? monsterChapters() : [])];
     for (const chapter of all) chapter.entries = chapter.items.map(([title, body, words = '', extra = {}]) => { const parts = [body].flat().filter(Boolean); return { chapter, title, parts, ...extra, name: title.toLowerCase(), search: `${title} ${plain(parts)} ${words} ${chapter.name}`.toLowerCase() }; });
-    chapters = GROUPS.flatMap(group => all.filter(chapter => chapter.group === group.id)); return chapters;
+    const chapters = GROUPS.flatMap(group => all.filter(chapter => chapter.group === group.id)); loadedChapters.set(forKeeper, chapters); return chapters;
   }
   // 내용을 채팅과 검색에 쓰는 글로 바꾼다
   const plain = parts => parts.map(part => typeof part === 'string' ? part : part.rows ? [part.head, ...part.rows].map(row => row.join(' / ')).join('\n') : part.note || '').filter(Boolean).join('\n');
 
   // ---------- 화면 ----------
-  // 룰북 화면을 만든다. share는 채팅에 올리는 함수, openItem은 아이템 도감을 여는 함수이며 없으면 버튼도 없다
-  function render(box, { share = null, openItem = null } = {}) {
+  // 룰북 화면을 만든다. share는 채팅에 올리는 함수, openItem은 아이템 도감을 여는 함수이며 없으면 버튼도 없다. isKeeper가 참일 때만 몬스터 자료가 나온다
+  function render(box, { share = null, openItem = null, isKeeper = () => false } = {}) {
     const { make, segments, report } = TRPG.util, button = (text, onclick, className = 'plain') => make('button', { type: 'button', textContent: text, onclick, className });
     const parts = make('div', { className: 'segments', role: 'group', ariaLabel: '룰 나누기' }), toc = make('nav', { className: 'ruleToc', ariaLabel: '룰 목차' }), page = make('div', { className: 'ruleMain' }), body = make('div', { className: 'ruleBody' }, toc, page);
-    const search = make('input', { type: 'search', placeholder: '모든 룰에서 찾기 (예: 집중, 화염구, fireball, 고블린)', ariaLabel: '룰 찾기', maxLength: 60 }), tocToggle = button('목차', () => setToc(!body.classList.contains('tocOpen')), 'plain tocToggle');
-    let part = 'player', current = null, tag = 'all', shown = RESULT_PAGE, timer = null, opened = false;
+    const search = make('input', { type: 'search', placeholder: '모든 룰에서 찾기 (예: 집중, 화염구, fireball)', ariaLabel: '룰 찾기', maxLength: 60 }), tocToggle = button('목차', () => setToc(!body.classList.contains('tocOpen')), 'plain tocToggle');
+    let part = 'player', current = null, tag = 'all', shown = RESULT_PAGE, timer = null, chapters = null, visible = false;
     const groupsOf = value => GROUPS.filter(group => group.part === value), inGroup = group => chapters.filter(chapter => chapter.group === group.id), groupOf = chapter => GROUPS.find(group => group.id === chapter.group);
 
     // 좁은 화면에서 목차를 펴고 접는다
@@ -100,18 +101,18 @@ TRPG.rulebook = (() => {
       page.replaceChildren(make('h2', { textContent: found.length ? `찾은 룰 ${found.length}개` : '찾는 룰이 없습니다' }), found.length ? '' : make('p', { textContent: '다른 낱말이나 영어 이름으로 찾아 보세요.' }), make('div', { className: 'ruleItems' }, ...found.slice(0, shown).map(entry => article(entry, true))), found.length > shown ? button('더 보기', () => { shown += RESULT_PAGE; paintResults(words); }) : '');
     }
     function paint() {
-      segments(parts, PARTS, part, value => { part = value; current = groupsOf(value).flatMap(inGroup)[0]; tag = 'all'; search.value = ''; paint(); });
+      segments(parts, PARTS.filter(([key]) => isKeeper() || !KEEPER_ONLY.has(key)).map(([key, name]) => [key, name]), part, value => { part = value; current = groupsOf(value).flatMap(inGroup)[0]; tag = 'all'; search.value = ''; paint(); });
       if (!chapters) return;
       current ??= groupsOf(part).flatMap(inGroup)[0]; paintToc(); const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean); if (words.length) paintResults(words); else paintChapter();
     }
     search.oninput = () => { clearTimeout(timer); timer = setTimeout(() => { shown = RESULT_PAGE; setToc(false); paint(); }, SEARCH_DELAY_MS); };
-    // 룰 화면이 보일 때 부른다. 처음이면 자료를 불러온다
+    // 룰 화면이 보일 때 부른다. 역할에 맞는 자료를 불러오며, 그 사이 역할이 바뀌었으면 버린다
     async function open() {
-      if (opened) return; opened = true; page.replaceChildren(make('p', { textContent: '룰을 불러오는 중입니다.' }));
-      try { await load(); paint(); } catch (error) { opened = false; page.replaceChildren(make('p', { textContent: '룰을 불러오지 못했습니다.' }), button('다시 시도', open)); report('Rulebook', error); }
+      visible = true; if (chapters) return; const forKeeper = isKeeper(); page.replaceChildren(make('p', { textContent: '룰을 불러오는 중입니다.' }));
+      try { const list = await load(forKeeper); if (forKeeper !== isKeeper()) return; chapters = list; paint(); } catch (error) { page.replaceChildren(make('p', { textContent: '룰을 불러오지 못했습니다.' }), button('다시 시도', open)); report('Rulebook', error); }
     }
-    // 역할에 맞는 탭을 고른다
-    function show(value) { part = value; current = null; tag = 'all'; search.value = ''; paint(); }
+    // 역할이 바뀌면 그 역할에 맞는 탭과 자료로 새로 그린다
+    function show(value) { part = value; current = chapters = null; tag = 'all'; search.value = ''; toc.replaceChildren(); page.replaceChildren(); paint(); if (visible) open(); }
     setToc(false); box.replaceChildren(make('div', { className: 'ruleTop' }, parts, make('div', { className: 'ruleFind' }, tocToggle, search)), body, make('footer', {}, make('p', { textContent: '한국어 요약과 용어는 비공식 번역입니다. 세부 예외는 공식 룰을 확인해 주세요.' }), make('p', { textContent: CREDIT, lang: 'en' })));
     show('player'); return { show, open };
   }

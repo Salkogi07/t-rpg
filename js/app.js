@@ -147,7 +147,14 @@ TRPG.app = (() => {
       if (eventType === 'DELETE') { removeCharacter(old.id); return; }
       const known = state.characters.get(row.id);
       if (known && Date.parse(row.updated_at) < Date.parse(known.updated_at)) return;
-      state.characters.set(row.id, { ...known, ...row, data: row.data && typeof row.data === 'object' ? row.data : known?.data || {} }); paint();
+      state.characters.set(row.id, store.withStats({ ...known, ...row, data: row.data && typeof row.data === 'object' ? row.data : known?.data || {} }, known)); paint();
+    },
+    // 다른 기기의 키퍼가 바꾼 등장인물 능력치. 내가 더 최근에 고쳤으면 무시한다
+    npc_stats: ({ eventType, new: row, old }) => {
+      if (eventType === 'DELETE') { state.npcStats.delete(old.character_id); return; }
+      state.npcStats.set(row.character_id, row); const known = state.characters.get(row.character_id);
+      if (!known || Date.parse(row.updated_at) < Date.parse(known.updated_at)) return;
+      known.data = { ...known.data, ...row.data }; paint();
     },
     live_revisions: ({ new: row }) => refreshTopic(row.topic),
     encounter: ({ new: row }) => { state.encounter = row; TRPG.keeper.paintBanner(); },
@@ -166,7 +173,7 @@ TRPG.app = (() => {
     try {
       const data = await api.loadAll();
       if (number !== session) return;
-      state.settings = data.settings; state.encounter = data.encounter; state.requests = data.requests; TRPG.shop.apply(data.shops); TRPG.maps.apply(data.maps); state.scenes = new Map(data.scenes.map(row => [row.id, row])); state.profiles = new Map(data.profiles.map(row => [row.id, row])); state.characters = new Map(data.characters.map(row => [row.id, row]));
+      state.settings = data.settings; state.encounter = data.encounter; state.requests = data.requests; TRPG.shop.apply(data.shops); TRPG.maps.apply(data.maps); state.scenes = new Map(data.scenes.map(row => [row.id, row])); state.profiles = new Map(data.profiles.map(row => [row.id, row])); state.npcStats = new Map(data.npcStats.map(row => [row.character_id, row])); state.characters = new Map(data.characters.map(row => [row.id, store.withStats(row)]));
       const known = new Set(state.rolls.map(roll => roll.id)), firstLoad = !ready;
       const missed = data.rolls.filter(roll => !known.has(roll.id) && !firstLoad && Date.now() - Date.parse(roll.created_at) < FRESH_ROLL_MS);
       const old = data.rolls.filter(roll => !missed.includes(roll));
@@ -195,7 +202,7 @@ TRPG.app = (() => {
   // 화면을 준비하고 연결을 시작한다
   function start() {
     document.body.classList.toggle('dockWide', remember.get('dockWide', false));
-    TRPG.sheet.build(); TRPG.diceTray.build(); TRPG.chat.build(); TRPG.keeper.build(); TRPG.scenes.build(); TRPG.npcs.build(); TRPG.shop.build(); TRPG.maps.build(); rulesView = TRPG.rulebook.render(byId('rulesView'), { share: TRPG.chat.share, openItem: TRPG.shop.showItem });
+    TRPG.sheet.build(); TRPG.diceTray.build(); TRPG.chat.build(); TRPG.keeper.build(); TRPG.scenes.build(); TRPG.npcs.build(); TRPG.shop.build(); TRPG.maps.build(); rulesView = TRPG.rulebook.render(byId('rulesView'), { share: TRPG.chat.share, openItem: TRPG.shop.showItem, isKeeper: store.isAdmin });
     const problem = api.configProblem();
     if (problem) {
       showStatus('설정 필요'); byId('openAccount').hidden = byId('openHelp').hidden = byId('bottomNav').hidden = byId('sidebar').hidden = true;

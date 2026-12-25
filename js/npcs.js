@@ -91,7 +91,7 @@ TRPG.npcs = (() => {
   }
   // 인물과 키퍼 전용 정보를 함께 만든다
   async function create(data, hidden, secret) {
-    const npc = await api.createCharacter(data, hidden, 'npc'); store.state.characters.set(npc.id, npc);
+    const npc = await api.createCharacter(data, hidden, 'npc'); npc.data = { ...data, ...npc.data }; store.state.characters.set(npc.id, npc);
     secrets.set(npc.id, await api.saveNpcSecret({ character_id: npc.id, ...secret })); return npc;
   }
   async function saveSecret(id, values) { try { document.activeElement?.blur(); secrets.set(id, await api.saveNpcSecret({ ...secretOf(id), ...values })); } catch (error) { report('Npcs', error); } paintList(); }
