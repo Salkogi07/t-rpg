@@ -31,6 +31,8 @@ TRPG.shop = (() => {
   function paintBody() {
     const hero = buyer(), managing = mode === 'shops'; byId('shopView').classList.toggle('managing', managing); byId('dockTitle').textContent = managing ? '상점 관리' : '아이템 도감';
     byId('shopPurse').replaceChildren(...(hero && !managing ? [store.isAdmin() ? buyerSelect() : `${store.characterName(hero.id)}의 돈`, ' ', make('b', { className: 'coinText', textContent: inventory.purse(hero.data) })] : []));
+    // 도감에서는 언제나 찾을 수 있고, 관리 화면에서는 상점이 하나라도 있을 때만 찾는다
+    byId('shopSearch').hidden = managing && !store.state.shops.size;
     byId('shopSearch').placeholder = mode === 'codex' ? '이름, 영어, 속성, 효과로 찾기 (예: 투척, 은신 불리, rope)' : '이 상점에서 찾기';
     if (mode === 'codex') paintCodex(hero); else paintShop();
   }
@@ -115,7 +117,7 @@ TRPG.shop = (() => {
   // 키퍼가 고른 상점의 상태와 물품을 보여 준다. 닫힌 상점과 숨긴 물품도 보인다. 물품을 누르면 바로 고친다
   function paintShop() {
     const shops = [...store.state.shops.values()]; if (!store.state.shops.has(shopId)) shopId = shops[0]?.id ?? null;
-    const shop = store.state.shops.get(shopId); byId('shopSearch').hidden = !shop; byId('shopDetail').replaceChildren();
+    const shop = store.state.shops.get(shopId); byId('shopDetail').replaceChildren();
     if (!shop) { byId('shopFilters').replaceChildren(); byId('shopList').replaceChildren(make('div', { className: 'shopEmpty' }, make('b', { textContent: '아직 상점이 없습니다' }), make('p', { textContent: '만든 상점은 열기 전까지 플레이어에게 보이지 않습니다.' }), button('상점 만들기', () => editShop(null), 'gold'))); return; }
     const all = goodsIn(shop.id), refresh = () => { shown = PAGE_SIZE; paintBody(); }, found = applyFilter(all, manageFilter).filter(goods => matches(goods, words())).sort(byKind);
     byId('shopFilters').replaceChildren(make('div', { className: 'shopPick' }, chips(shops.map(({ id, name }) => [id, name]), shopId, key => { shopId = key; refresh(); }), button('새 상점', () => editShop(null), 'plain')),
