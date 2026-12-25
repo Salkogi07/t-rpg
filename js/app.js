@@ -116,7 +116,8 @@ TRPG.app = (() => {
       return channel(id, store.characterName(id), who + (data.ac ? ` · 방어도 ${data.ac}` : ''), store.avatar(id), make('span', { className: 'channelExtra' }, most && TRPG.util.hpMeter(data), ill && make('small', { className: 'ill', textContent: ill })), { sheet: !store.canEdit(id), ...(!visible && { open: () => openSheet(id) }) });
     };
     const { scenes: guide } = TRPG, live = guide.chapters(), solo = guide.soloScenes(), recent = guide.shorten(live), recentSolo = guide.shorten(solo), hiddenCount = live.length + solo.length - recent.length - recentSolo.length;
-    const sceneLine = (scene, mark) => { const line = channel(scene.id, scene.name, guide.memberText(scene) + (scene.is_closed ? ' · 끝남' : ''), sign(mark)); line.classList.add('scene'); return line; };
+    // 장과 소장 한 줄. 소장은 동그란 표시 없이 들여쓰기와 세로선으로 구분한다
+    const sceneLine = (scene, mark = '') => { const line = channel(scene.id, scene.name, guide.memberText(scene) + (scene.is_closed ? ' · 끝남' : ''), !!mark && sign(mark)); line.classList.add('scene'); return line; };
     // 장 한 줄과 그 소장. 소장이 있으면 접고 펴는 버튼을, 키퍼가 보고 있는 장에는 소장 만들기 버튼을 붙인다
     const sceneRow = scene => {
       const row = sceneLine(scene, guide.isSolo(scene) ? '1' : '#'), children = guide.childrenOf(scene.id), folded = guide.isFolded(scene); if (!children.length && !(store.isAdmin() && guide.isHere(scene))) return [row];
@@ -124,7 +125,7 @@ TRPG.app = (() => {
         const news = folded && children.some(({ id }) => TRPG.chat.isUnread(id)), fold = make('button', { type: 'button', className: 'foldScenes', textContent: `소장 ${children.length}`, title: folded ? '소장 펼치기' : '소장 접기', onclick: () => { guide.setFolded(scene.id, !folded); paintSidebar(); } }, news && make('i', { className: 'dot', ariaLabel: '새 이야기', role: 'img' }));
         fold.setAttribute('aria-expanded', !folded); row.append(fold);
       }
-      return [row, ...(folded ? [] : children.map(child => { const line = sceneLine(child, 'ㄴ'); line.classList.add('subScene'); return line; })), ...(store.isAdmin() && !scene.is_closed && guide.isHere(scene) ? [make('button', { type: 'button', className: 'addChild', textContent: '소장 만들기', onclick: () => guide.openChild(scene.id) })] : [])];
+      return [row, ...(folded ? [] : children.map(child => { const line = sceneLine(child); line.classList.add('subScene'); return line; })), ...(store.isAdmin() && !scene.is_closed && guide.isHere(scene) ? [make('button', { type: 'button', className: 'addChild', textContent: '소장 만들기', onclick: () => guide.openChild(scene.id) })] : [])];
     };
     const heroes = store.heroes(), stories = heroes.filter(({ id }) => store.canSeeStory(id)), others = heroes.filter(({ id }) => !store.canSeeStory(id)), section = (title, rows) => rows.length ? [make('h3', { textContent: title }), ...rows] : [];
     TRPG.storefront.paintNews();
