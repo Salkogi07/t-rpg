@@ -109,6 +109,9 @@ TRPG.sheet = (() => {
     controls = [...document.querySelectorAll('#sheet [id^="f-"]')];
     byId('sheet').addEventListener('input', event => { if (event.target.id.startsWith('f-')) queueChange(event.target); });
     byId('sheet').addEventListener('focusout', () => setTimeout(paint));
+    // 무기 이름 옆의 정보 버튼. 도감에 있는 무기일 때만 보인다
+    for (let row = 0; row < WEAPON_ROWS; row++) { const [page, x, y, width, height] = layout.fields[`weapon${row}name`]; button([page, x + width - 16, y + 3, 16, height - 6], { className: 'on chip', textContent: '정보', title: `무기 ${row + 1} 정보 보기`, dataset: { lookup: row } }); }
+    byId('sheet').addEventListener('click', event => { const lookup = event.target.closest('[data-lookup]'); if (lookup) TRPG.shop.peek(weaponItem(lookup.dataset.lookup)?.id, store.state.characters.get(shownId)); });
     byId('sheet').addEventListener('click', event => { const target = event.target.closest('[data-roll],[data-weapon]'); if (target) target.dataset.weapon ? rollWeapon(target) : rollFor(target); });
     byId('pickPortrait').onclick = () => byId('portraitFile').click();
     byId('portraitFile').onchange = event => { const [file] = event.target.files; event.target.value = ''; if (file) changePortrait(file); };
@@ -158,6 +161,7 @@ TRPG.sheet = (() => {
   function calculate() {
     const data = Object.fromEntries(controls.map(control => [control.id.slice(2), control.type === 'checkbox' ? control.checked : control.value])), { auto } = TRPG.rules.derive(data);
     for (const [key, value] of Object.entries(auto)) byId('f-' + key).placeholder = value === null ? '' : ['passive', 'spellDc'].includes(key) ? value : signed(value);
+    document.querySelectorAll('[data-lookup]').forEach(button => { button.hidden = !weaponItem(button.dataset.lookup); });
     document.querySelectorAll('[data-weapon]').forEach(button => { button.hidden = !store.canEdit(shownId) || !weaponRoll(button.dataset.weapon, button.dataset.part); });
   }
   // 누른 항목의 보너스로 d20을 굴린다
@@ -166,6 +170,8 @@ TRPG.sheet = (() => {
     TRPG.diceTray.roll({ sides: 20, modifier: Math.max(-999, Math.min(999, (toNumber(input.value || input.placeholder) ?? 0) + TRPG.rules.penalty(valuesOf(shownId)))), label: button.dataset.label, characterId: shownId });
   }
 
+  // 무기 칸에 적힌 이름과 맞는 도감 물품
+  const weaponItem = row => TRPG.shop.findByName(byId(`f-weapon${row}name`).value);
   // 무기 칸에 적힌 내용으로 명중 또는 피해를 굴릴 설정을 만든다. 굴릴 수 없으면 null
   function weaponRoll(row, part) {
     const read = key => byId(`f-weapon${row}${key}`).value, name = read('name') || '무기';

@@ -64,13 +64,13 @@ TRPG.shop = (() => {
   // 좁은 화면에서는 고른 물품의 정보가 보이도록 옮긴다
   function showDetail() { const box = byId('shopDetail'); if (box.getBoundingClientRect().top > innerHeight * 0.7) box.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   // 물품 정보 카드를 만든다. 용어를 누르면 설명이 펼쳐진다
-  function itemCard(item, hero = null) {
+  function itemCard(item, hero = null, owned = false) {
     const help = make('p', { className: 'termHelp', hidden: true }), fact = ([name, value]) => make('div', {}, make('span', { textContent: name }), make('b', { textContent: value }));
     const term = name => button(name, () => { const same = !help.hidden && help.dataset.term === name; help.hidden = same; help.dataset.term = name; help.replaceChildren(make('b', { textContent: name }), ' ' + catalog.TERMS[name]); }, 'term');
     const sellers = [...store.state.shopItems.values()].filter(goods => goods.catalog_id === item.id && !goods.is_hidden && store.state.shops.get(goods.shop_id)?.is_open);
     return make('article', { className: 'itemCard' }, make('h2', { textContent: item.name }), make('p', { className: 'cap', textContent: `${item.english} · ${catalog.CATEGORIES[item.category]} · ${catalog.GROUPS[item.group]}` }), make('div', { className: 'factGrid' }, ...[...item.facts, ['값', money(item.price)], ...(item.category === 'service' ? [] : [['무게', weightText(item.weight)]])].map(fact)),
       item.terms.length > 0 && make('div', { className: 'terms' }, ...item.terms.map(term)), help, item.text && make('p', { textContent: item.text }), hero && fitNote(hero, item), sellers.length > 0 && make('p', {}, '지금 파는 곳 ', ...sellers.map(goods => button(store.state.shops.get(goods.shop_id).name, () => openGoods(goods), 'plain'))),
-      make('div', { className: 'actions' }, button('채팅에 올리기', () => TRPG.chat.share(`[물품] ${item.name} (${money(item.price)}, ${weightText(item.weight)})\n${summary(item)}`), 'plain'), hero && item.category !== 'service' && button('내 장비에 적기', () => inventory.edit(hero.id, null, { name: item.name, quantity: 1, weight: item.weight, price: item.price, equipped: false, note: summary(item).slice(0, 1000), catalogId: item.id }), 'plain'), store.isAdmin() && item.category !== 'service' && button('상점에 넣기', () => editGoods(null, item), 'gold')));
+      make('div', { className: 'actions' }, button('채팅에 올리기', () => TRPG.chat.share(`[물품] ${item.name} (${money(item.price)}, ${weightText(item.weight)})\n${summary(item)}`), 'plain'), hero && !owned && item.category !== 'service' && button('내 장비에 적기', () => inventory.edit(hero.id, null, { name: item.name, quantity: 1, weight: item.weight, price: item.price, equipped: false, note: summary(item).slice(0, 1000), catalogId: item.id }), 'plain'), store.isAdmin() && item.category !== 'service' && button('상점에 넣기', () => editGoods(null, item), 'gold')));
   }
   // 이 캐릭터가 물품을 제대로 쓸 수 있는지 시트의 내용으로 알려 준다
   function fitNote(hero, item) {
@@ -225,10 +225,21 @@ TRPG.shop = (() => {
   // 다른 화면에서 도감을 열거나 물품 정보를 바로 보여 준다
   function openCodex(next = 'all') { category = next; group = 'all'; openMode('codex'); }
   function showItem(id) { const item = catalog.find(id); if (!item) { toast('도감에 없는 물품입니다'); return; } openCodex(); pickedItem = id; byId('shopSearch').value = item.name; paintBody(); }
+  // 적힌 이름으로 도감 물품을 찾는다. "롱소드 +1"처럼 덧붙인 말이 있으면 그 안의 가장 긴 물품 이름을 쓴다
+  function findByName(text) {
+    const name = String(text ?? '').trim(); if (!name) return null; const goods = catalog.list.filter(item => item.category !== 'service');
+    return goods.find(item => item.name === name) ?? goods.filter(item => item.name.length > 1 && name.includes(item.name)).sort((a, b) => b.name.length - a.name.length)[0] ?? null;
+  }
+  // 보던 화면을 그대로 두고 물품 정보만 작은 창으로 띄운다. 창 안의 버튼을 누르면 창을 먼저 닫는다
+  function peek(id, hero = null) {
+    const item = catalog.find(id); if (!item) { toast('도감에 없는 물품입니다'); return; } const card = itemCard(item, hero, true), close = () => byId('dialog').close();
+    card.addEventListener('click', event => { if (event.target.closest('button:not(.term)')) close(); }, true);
+    TRPG.dialogs.open(card, make('div', { className: 'actions' }, button('도감에서 더 보기', () => { close(); showItem(id); }, 'plain'), button('닫기', close)));
+  }
   // 물품을 파는 곳을 연다. 플레이어는 그 상점 안으로 들어간다
   function openGoods(goods) { if (!store.isAdmin()) { TRPG.storefront.enter(goods.shop_id, goods.id); return; } openMode('shops'); shopId = goods.shop_id; byId('shopSearch').value = goods.name; paintBody(); }
   // 로그인한 사람이 바뀌면 고른 것을 비운다
   function reset() { shopId = pickedItem = buyerId = null; byId('shopList').replaceChildren(); byId('shopDetail').replaceChildren(); }
 
-  return { SORTS, build, paint, reload, apply, reset, openCodex, showItem, summary, itemCard, buyer, buyerSelect, goodsIn, matches, applyFilter, filterBar, sections, byKind, detailOf, stockText, buyBar, sellList };
+  return { SORTS, build, paint, reload, apply, reset, openCodex, showItem, findByName, peek, summary, itemCard, buyer, buyerSelect, goodsIn, matches, applyFilter, filterBar, sections, byKind, detailOf, stockText, buyBar, sellList };
 })();

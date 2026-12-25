@@ -51,10 +51,20 @@ TRPG.app = (() => {
     openDock(state.dock === name ? null : name);
   }
 
+  // 받침에 맞춰 "로"나 "으로"를 붙인다. 받침이 없거나 ㄹ이면 "로"다
+  const withTo = word => { const last = (word.charCodeAt(word.length - 1) - 0xac00) % 28; return word + (last === 0 || last === 8 ? '로' : '으로'); };
+  // 도감과 룰은 다른 화면에서 찾아보러 오는 곳이라, 오기 전에 보던 화면으로 돌아가는 버튼을 보여 준다
+  const LOOKUP_DOCKS = ['shop', 'rules'], scrollByDock = {}; let returnDock = null;
+  function paintReturn(dock) {
+    const toParty = dock === 'sheet' && store.isAdmin(), target = LOOKUP_DOCKS.includes(dock) ? returnDock : null, button = byId('dockBack'); button.hidden = !toParty && !target; document.body.classList.toggle('canReturn', !!target);
+    if (toParty) button.textContent = '파티로 돌아가기'; else if (target) button.textContent = `${withTo(target === 'sheet' ? '시트' : DOCK_NAMES[target])} 돌아가기`;
+  }
+  // 전에 보던 화면을 열고, 보던 높이로 옮긴다
+  function goBack() { if (state.dock === 'sheet') { TRPG.keeper.openSection('party'); return; } const target = returnDock; returnDock = null; openDock(target); byId('dock').scrollTop = scrollByDock[target] ?? 0; }
   // 채팅 옆 패널과 여는 버튼을 갱신한다
   function paintDock(readable = true) {
     const dock = readable ? state.dock : null, hasSheet = state.characters.has(state.characterId);
-    document.body.dataset.dock = dock || ''; byId('dock').hidden = !dock; byId('dockTitle').textContent = dock === 'sheet' && hasSheet ? store.characterName(state.characterId) + '의 시트' : DOCK_NAMES[dock] || ''; byId('mainTabs').hidden = !readable; byId('dockBack').hidden = dock !== 'sheet' || !store.isAdmin();
+    document.body.dataset.dock = dock || ''; byId('dock').hidden = !dock; byId('dockTitle').textContent = dock === 'sheet' && hasSheet ? store.characterName(state.characterId) + '의 시트' : DOCK_NAMES[dock] || ''; byId('mainTabs').hidden = !readable; paintReturn(dock);
     byId('tray').hidden = dock !== 'dice'; byId('keeperView').hidden = dock !== 'keeper'; byId('rulesView').hidden = dock !== 'rules'; byId('npcView').hidden = dock !== 'npcs'; byId('shopView').hidden = dock !== 'shop'; byId('mapView').hidden = dock !== 'maps'; byId('sheetView').hidden = dock !== 'sheet' || !hasSheet;
     byId('bottomNav').hidden = !readable; byId('dockWide').textContent = document.body.classList.contains('dockWide') ? '채팅과 함께 보기' : '크게 보기';
     if (dock === 'sheet') { if (hasSheet) { paintSheetPick(); TRPG.sheet.paint(); } else byId('dockTitle').textContent = '아직 캐릭터가 없습니다'; }
@@ -84,7 +94,8 @@ TRPG.app = (() => {
   // 채팅 옆에 주사위, 시트, 진행 중 하나를 연다. 빈 값이면 닫는다
   function openDock(name) {
     if (state.dock === 'sheet') TRPG.sheet.saveAll();
-    if (state.dock !== name) byId('dock').scrollTop = 0;
+    // 찾아보러 갈 때 보던 화면과 높이를 기억한다
+    if (state.dock !== name) { if (state.dock) scrollByDock[state.dock] = byId('dock').scrollTop; returnDock = LOOKUP_DOCKS.includes(name) && state.dock && !state.storeId ? LOOKUP_DOCKS.includes(state.dock) && returnDock ? returnDock : state.dock : null; byId('dock').scrollTop = 0; }
     state.dock = name || null; if (!NARROW.matches) remember.set('dock-' + (store.role() || 'guest'), state.dock || ''); paint();
     if (state.dock === 'keeper') TRPG.keeper.load();
     if (!state.dock && !state.storeId) TRPG.chat.markRead(state.channelId);
@@ -235,7 +246,7 @@ TRPG.app = (() => {
     document.querySelectorAll('[data-dock-toggle]').forEach(button => { button.onclick = () => toggleDock(button.dataset.dockToggle); });
     document.querySelectorAll('[data-go]').forEach(button => { button.onclick = () => goTo(button.dataset.go); });
     byId('openMore').onclick = openMore;
-    byId('dockBack').onclick = () => TRPG.keeper.openSection('party');
+    byId('dockBack').onclick = goBack;
     byId('sheetPick').onchange = event => openSheet(event.target.value);
     byId('dockClose').onclick = () => openDock(null);
     byId('dockWide').onclick = () => { remember.set('dockWide', document.body.classList.toggle('dockWide')); paintDock(); };
