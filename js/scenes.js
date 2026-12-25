@@ -93,7 +93,7 @@ TRPG.scenes = (() => {
   // "장 이름/삭제하겠습니다"를 적어 확인한 뒤 장과 그 안의 글을 모두 지운다
   async function remove(scene) {
     if (!await TRPG.dialogs.confirmTyped(`"${scene.name}"과(와) 그 안의 글, 주사위 결과${childrenOf(scene.id).length ? `, 소장 ${childrenOf(scene.id).length}개` : ''}가 모두 사라집니다. 되돌릴 수 없습니다. 내용을 남기려면 "끝내기"를 써 주세요.`, scene.parent_id ? '소장 삭제' : '장 삭제', `${scene.name}/${DELETE_PHRASE}`)) return;
-    try { await api.deleteScene(scene.id); store.state.scenes.delete(scene.id); childrenOf(scene.id).forEach(child => store.state.scenes.delete(child.id)); TRPG.app.paint(); } catch (error) { report('Scenes', error); }
+    try { await api.deleteScene(scene.id); TRPG.chatImages.clean(); store.state.scenes.delete(scene.id); childrenOf(scene.id).forEach(child => store.state.scenes.delete(child.id)); TRPG.app.paint(); } catch (error) { report('Scenes', error); }
   }
   // 캐릭터의 개인 이야기를 공개하거나 비공개로 바꾼다
   async function toggleStory(id) {

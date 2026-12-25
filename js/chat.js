@@ -88,19 +88,20 @@ TRPG.chat = (() => {
   // 고른 글과 주사위 결과를 한 번에 지운다
   async function deleteChosen() {
     if (!await TRPG.dialogs.confirm(`선택한 ${chosen.size}개를 삭제할까요? 되돌릴 수 없습니다.`, '선택 삭제')) return;
+    const images = entries.filter(entry => entry.type === 'message' && chosen.has(keyOf(entry))).flatMap(entry => entry.row.images ?? []);
     try {
       for (const [type, table] of [['message', 'messages'], ['roll', 'dice_rolls']]) {
         const ids = [...chosen].filter(key => key.startsWith(type + ':')).map(key => Number(key.split(':')[1])); if (!ids.length) continue;
         const removed = await api.deleteMany(table, ids); removed.forEach(({ id }) => forget(type, id));
       }
-      setTidying(false); TRPG.diceTray.paint(); toast('삭제했습니다');
+      setTidying(false); TRPG.diceTray.paint(); toast('삭제했습니다'); if (images.length) TRPG.chatImages.clean(images);
     } catch (error) { report('Chat', error); }
   }
   // 키퍼가 이 채널의 글과 주사위 기록을 모두 지운다
   async function clearChannel() {
     const channelId = store.state.channelId;
     if (!await TRPG.dialogs.confirm(`"${store.channelName(channelId)}" 채널의 모든 글과 주사위 결과를 삭제할까요? 모든 사람의 화면에서 사라지고 되돌릴 수 없습니다.`, '전체 비우기')) return;
-    try { await api.clearChannel(channelId); store.state.rolls = store.state.rolls.filter(roll => store.channelOf(roll) !== channelId); setTidying(false); entries = []; hasMore = false; paintTimeline(); TRPG.diceTray.paint(); toast('채널을 비웠습니다'); } catch (error) { report('Chat', error); }
+    try { const images = entries.flatMap(entry => entry.row.images ?? []); await api.clearChannel(channelId); TRPG.chatImages.clean(images); store.state.rolls = store.state.rolls.filter(roll => store.channelOf(roll) !== channelId); setTidying(false); entries = []; hasMore = false; paintTimeline(); TRPG.diceTray.paint(); toast('채널을 비웠습니다'); } catch (error) { report('Chat', error); }
   }
   // 지운 글을 화면과 주사위 목록에서 뺀다
   function forget(type, id) { entries = entries.filter(entry => entry.type !== type || entry.row.id !== id); if (type === 'roll') store.state.rolls = store.state.rolls.filter(roll => roll.id !== id); }
@@ -227,7 +228,7 @@ TRPG.chat = (() => {
   // 메시지 한 개를 만든다. 같은 사람이 이어 말하면 이름을 생략한다. 잡담으로 바뀌거나 돌아오면 새 묶음으로 시작한다
   function messageRow(row, previous) {
     const joined = previous && previous.author_id === row.author_id && previous.character_id === row.character_id && (previous.kind === 'ooc') === (row.kind === 'ooc') && Date.parse(row.created_at) - Date.parse(previous.created_at) < GROUP_GAP_MS;
-    const name = speakerName(row), text = make('p', { textContent: row.body });
+    const name = speakerName(row), text = make('p', { textContent: row.body, hidden: !row.body.trim() && !row.edited_at }), images = TRPG.chatImages.gallery(row.images);
     if (row.edited_at) text.append(make('small', { textContent: ' (수정됨)' }));
     const mine = row.author_id === store.state.userId, tools = make('div', { className: 'tools' });
     if (mine && store.canPost(store.channelOf(row))) tools.append(make('button', { type: 'button', textContent: '수정', onclick: () => startEditing(row) }));
@@ -236,9 +237,9 @@ TRPG.chat = (() => {
       const line = value => value.startsWith('▶') || value.startsWith('■') ? make('p', { className: value.startsWith('▶') ? 'turnLine' : 'roundLine', textContent: value.replace(/^■ /, '') }) : combatLine(value);
       return make('article', { className: 'message combatLog' }, ...row.body.slice(TRPG.combatLog.PREFIX.length).split('\n').map(line), store.isAdmin() && make('div', { className: 'tools' }, make('button', { type: 'button', textContent: '삭제', onclick: () => remove(row) })));
     }
-    if (row.kind === 'narration') return make('article', { className: 'message narration' }, text, TRPG.storefront.noticeButton(row) ?? requestedRoll(row), tools);
+    if (row.kind === 'narration') return make('article', { className: 'message narration' }, text, images, TRPG.storefront.noticeButton(row) ?? requestedRoll(row), tools);
     return make('article', { className: `message ${row.kind}${joined ? ' joined' : ''}` }, joined ? make('time', { textContent: clock(row) }) : avatarOf(row.character_id, name),
-      make('div', { className: 'content' }, !joined && make('header', {}, make('b', { textContent: name }), row.character_id && make('small', { textContent: store.isNpc(row.character_id) ? store.state.characters.get(row.character_id).data.npcRole || '등장인물' : store.memberName(row.author_id) }), row.kind === 'ooc' && make('small', { className: 'tag', textContent: '잡담' }), make('time', { textContent: clock(row) })), text), tools);
+      make('div', { className: 'content' }, !joined && make('header', {}, make('b', { textContent: name }), row.character_id && make('small', { textContent: store.isNpc(row.character_id) ? store.state.characters.get(row.character_id).data.npcRole || '등장인물' : store.memberName(row.author_id) }), row.kind === 'ooc' && make('small', { className: 'tag', textContent: '잡담' }), make('time', { textContent: clock(row) })), text, images), tools);
   }
   // 주사위 결과 한 개를 만든다
   function rollRow(row) {
@@ -249,28 +250,28 @@ TRPG.chat = (() => {
 
   // 메시지를 보내거나 수정한다. /r 로 시작하면 주사위를 굴린다
   async function send() {
-    const input = byId('messageBody'), body = input.value.trim(), button = document.querySelector('.write button'), channelId = store.state.channelId;
-    if (!body || button.disabled) return;
+    const input = byId('messageBody'), body = input.value.trim(), button = byId('sendMessage'), channelId = store.state.channelId, edited = entries.find(entry => entry.type === 'message' && entry.row.id === editingId)?.row;
+    if (button.disabled || (!body && !(editingId ? edited?.images?.length : TRPG.chatImages.hasWaiting()))) return;
     const characterId = byId('speaker').value || null, command = /^\/(?:r|roll|굴림)\s+(.+)$/i.exec(body);
     if (command && !editingId) {
       const options = TRPG.diceTray.parse(command[1]);
       if (!options) { toast('주사위 형식은 /r 2d6+3 피해 처럼 입력해 주세요 (1~30개, 2~100면)'); return; }
       input.value = ''; TRPG.diceTray.roll({ ...options, characterId }); return;
     }
-    button.disabled = true;
+    button.disabled = true; const kind = byId('messageKind').dataset.value; if (!editingId && TRPG.chatImages.hasWaiting()) button.textContent = '올리는 중';
     try {
-      const row = editingId ? await api.editMessage(editingId, body) : await api.sendMessage({ ...store.placeOf(channelId), character_id: characterId, kind: byId('messageKind').dataset.value, body });
+      const row = editingId ? await api.editMessage(editingId, body) : await TRPG.chatImages.sendWith(images => api.sendMessage({ ...store.placeOf(channelId), character_id: characterId, kind, body, ...(images.length && { images }) }));
       input.value = ''; stopEditing(); addEntry('message', row);
-    } catch (error) { report('Chat', error); }
-    button.disabled = false; input.focus();
+    } catch (error) { if (error?.code === '22023' || error instanceof DOMException) toast('이 사진은 올릴 수 없습니다. 다른 사진으로 해 보세요'); else report('Chat', error); }
+    button.disabled = false; button.textContent = '보내기'; input.focus();
   }
   // 내 메시지를 입력창으로 불러와 수정한다
-  function startEditing(row) { editingId = row.id; byId('editing').hidden = false; byId('messageBody').value = row.body; byId('messageBody').focus(); }
-  function stopEditing() { if (editingId) byId('messageBody').value = ''; editingId = null; byId('editing').hidden = true; }
+  function startEditing(row) { editingId = row.id; byId('editing').hidden = false; byId('pickImage').disabled = true; byId('messageBody').value = row.body; byId('messageBody').focus(); }
+  function stopEditing() { if (editingId) byId('messageBody').value = ''; editingId = null; byId('editing').hidden = true; byId('pickImage').disabled = false; }
   // 확인한 뒤 메시지를 삭제한다
   async function remove(row) {
     if (!await TRPG.dialogs.confirm('이 메시지를 삭제할까요?', '메시지 삭제')) return;
-    try { await api.deleteMessage(row.id); removeEntry('message', row.id); } catch (error) { report('Chat', error); }
+    try { await api.deleteMessage(row.id); removeEntry('message', row.id); if (row.images?.length) TRPG.chatImages.clean(row.images); } catch (error) { report('Chat', error); }
   }
   // 주사위 기록이 전부 지워졌을 때 대화에서도 없앤다
   const reset = () => { setTidying(false); entries = []; loadedChannel = undefined; lastSpeakerSetup = ''; };

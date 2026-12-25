@@ -6,7 +6,9 @@ TRPG.api = (() => {
   // Supabase는 6자 미만을 받지 않으므로 앞에 고정 글자를 붙여 보낸다. supabase/functions/join 의 값과 같아야 한다
   const PASSWORD_PREFIX = 'trpg-';
   const AVATAR_BUCKET = 'avatars', AVATAR_SIZE = 512, AVATAR_INPUT_LIMIT = 20 * 1024 * 1024;
-  const MAP_BUCKET = 'maps', MAP_SIDE = 3000, MAP_INPUT_LIMIT = 40 * 1024 * 1024, MAP_UPLOAD_LIMIT = 8 * 1024 * 1024;
+  const PHOTO_INPUT_LIMIT = 40 * 1024 * 1024;
+  const MAP_BUCKET = 'maps', MAP_IMAGE = { types: /^image\/(png|jpeg|webp)$/, side: 3000, inputLimit: PHOTO_INPUT_LIMIT, uploadLimit: 8 * 1024 * 1024 };
+  const CHAT_IMAGE_BUCKET = 'chat-images', CHAT_IMAGE = { types: /^image\/(png|jpeg|webp|gif)$/, side: 2000, inputLimit: PHOTO_INPUT_LIMIT, uploadLimit: 4 * 1024 * 1024 };
   let client = null;
 
   // 설정값을 검사하고, 잘못되었으면 이유를 돌려준다
@@ -99,19 +101,27 @@ TRPG.api = (() => {
     return webp?.type === 'image/webp' ? webp : encode('image/jpeg');
   }
 
-  // 지도를 비율 그대로 줄인다. 다시 그리는 과정에서 위치 정보(EXIF)도 제거된다
-  async function shrinkMap(file) {
-    if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > MAP_INPUT_LIMIT) throw { code: '22023' };
-    const bitmap = await createImageBitmap(file), scale = Math.min(1, MAP_SIDE / Math.max(bitmap.width, bitmap.height)), canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const context = canvas.getContext('2d'); context.fillStyle = '#ffffff'; context.fillRect(0, 0, canvas.width, canvas.height); context.drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close();
+  // 사진을 비율 그대로 줄이고 크기도 알려 준다. 다시 그리는 과정에서 위치 정보(EXIF)도 제거된다
+  async function shrinkPhoto(file, { types, side, inputLimit, uploadLimit }) {
+    if (!types.test(file.type) || file.size > inputLimit) throw { code: '22023' };
+    const bitmap = await createImageBitmap(file), scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height)), canvas = document.createElement('canvas');
+    const width = canvas.width = Math.max(1, Math.round(bitmap.width * scale)), height = canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext('2d'); context.fillStyle = '#ffffff'; context.fillRect(0, 0, width, height); context.drawImage(bitmap, 0, 0, width, height); bitmap.close();
     const encode = (type, quality) => new Promise(resolve => canvas.toBlob(resolve, type, quality));
-    for (const quality of [0.86, 0.7, 0.5]) { let blob = await encode('image/webp', quality); if (blob?.type !== 'image/webp') blob = await encode('image/jpeg', quality); if (blob && blob.size <= MAP_UPLOAD_LIMIT) return blob; }
+    for (const quality of [0.86, 0.7, 0.5]) { let blob = await encode('image/webp', quality); if (blob?.type !== 'image/webp') blob = await encode('image/jpeg', quality); if (blob && blob.size <= uploadLimit) return { blob, width, height, extension: blob.type === 'image/webp' ? 'webp' : 'jpg' }; }
     throw { code: '22023' };
   }
+  // 채팅 사진을 내 폴더에 올리고 경로를 돌려준다
+  async function addChatImage(file) {
+    const { blob, width, height, extension } = await shrinkPhoto(file, CHAT_IMAGE), path = `${TRPG.store.state.userId}/${crypto.randomUUID()}_${width}x${height}.${extension}`;
+    await unwrap(client.storage.from(CHAT_IMAGE_BUCKET).upload(path, blob, { contentType: blob.type, cacheControl: '3600' })); return path;
+  }
+  const removeChatImages = paths => unwrap(client.storage.from(CHAT_IMAGE_BUCKET).remove(paths));
+  // 지운 글의 사진과, 어느 글에도 남아 있지 않은 사진을 저장소에서 지운다. 키퍼만 할 수 있다
+  async function cleanChatImages(paths) { const unused = await unwrap(client.rpc('unused_chat_images')), all = [...new Set([...paths, ...(unused ?? [])])]; if (all.length) await removeChatImages(all); }
   // 지도 파일을 비공개 저장소에 올리고 기록을 남긴다. 기록에 실패하면 파일도 지운다
   async function addMap(file, values) {
-    const blob = await shrinkMap(file), path = `${crypto.randomUUID()}.${blob.type === 'image/webp' ? 'webp' : 'jpg'}`;
+    const { blob, extension } = await shrinkPhoto(file, MAP_IMAGE), path = `${crypto.randomUUID()}.${extension}`;
     await unwrap(client.storage.from(MAP_BUCKET).upload(path, blob, { contentType: blob.type, cacheControl: '3600' }));
     try { return await unwrap(from('maps').insert({ ...values, path }).select('*').single()); } catch (error) { await client.storage.from(MAP_BUCKET).remove([path]); throw error; }
   }
@@ -151,7 +161,8 @@ TRPG.api = (() => {
     setStoryOpen: (target, open) => unwrap(client.rpc('set_story_open', { target, open })),
     saveScene: (id, values) => unwrap((id ? from('scenes').update(values).eq('id', id) : from('scenes').insert(values)).select('*').single()),
     deleteScene: id => unwrap(from('scenes').delete().eq('id', id).select('id').single()),
-    loadScenes, loadShops, loadMaps, loadRequests, addMap,
+    loadScenes, loadShops, loadMaps, loadRequests, addMap, addChatImage, removeChatImages, cleanChatImages, CHAT_IMAGE_INPUT_LIMIT: PHOTO_INPUT_LIMIT,
+    chatImageUrl: async (path, seconds) => (await unwrap(client.storage.from(CHAT_IMAGE_BUCKET).createSignedUrl(path, seconds))).signedUrl,
     saveMap: (id, values) => unwrap(from('maps').update(values).eq('id', id).select('*').single()),
     // 기록을 먼저 지워 더 보이지 않게 한 뒤 파일을 지운다
     async deleteMap(map) { await unwrap(from('maps').delete().eq('id', map.id).select('id').single()); await client.storage.from(MAP_BUCKET).remove([map.path]); },

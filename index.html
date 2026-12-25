@@ -2,14 +2,14 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="a907a442d5">
+<meta name="app-version" content="c912390bf8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: https://*.supabase.co; connect-src https://*.supabase.co wss://*.supabase.co; form-action 'self'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>파티 캐릭터 시트</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@600;800&family=IBM+Plex+Sans+KR:wght@400;600&display=swap">
-<link rel="stylesheet" href="css/style.css?v=a907a442d5">
-<link rel="stylesheet" href="css/sheet.css?v=a907a442d5">
+<link rel="stylesheet" href="css/style.css?v=c912390bf8">
+<link rel="stylesheet" href="css/sheet.css?v=c912390bf8">
 </head>
 <body>
 <header class="top">
@@ -31,7 +31,8 @@
         <p id="editing" hidden>메시지 수정 중 <button type="button" id="cancelEdit" class="plain">취소</button></p>
         <div id="npcBar" role="group" aria-label="등장인물로 말하기" hidden></div>
         <div class="speak"><label><span>말하는 사람</span><select id="speaker"></select></label><div id="messageKind" class="segments" role="group" aria-label="메시지 종류"></div><select id="quickRoll" aria-label="판정 굴리기"></select></div>
-        <div class="write"><textarea id="messageBody" rows="1" maxlength="2000" aria-label="메시지"></textarea><button>보내기</button></div>
+        <div id="imageTray" hidden></div>
+        <div class="write"><button type="button" id="pickImage" class="plain">사진</button><input type="file" id="imageFile" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="채팅에 올릴 사진 파일" multiple hidden><textarea id="messageBody" rows="1" maxlength="2000" aria-label="메시지"></textarea><button id="sendMessage">보내기</button></div>
       </form>
       <p id="readOnlyNote" hidden></p>
     </section>
@@ -64,29 +65,30 @@
 <div id="toast" role="alert" hidden></div>
 <dialog id="dialog"></dialog>
 <script src="vendor/supabase.js"></script>
-<script src="js/config.js?v=a907a442d5"></script>
-<script src="js/util.js?v=a907a442d5"></script>
-<script src="js/api.js?v=a907a442d5"></script>
-<script src="js/store.js?v=a907a442d5"></script>
-<script src="js/dice-stage.js?v=a907a442d5"></script>
-<script src="js/dice-tray.js?v=a907a442d5"></script>
-<script src="js/rules.js?v=a907a442d5"></script>
-<script src="js/rulebook.js?v=a907a442d5"></script>
-<script src="js/monsters.js?v=a907a442d5"></script>
-<script src="js/data/items.js?v=a907a442d5"></script>
-<script src="js/sheet-layout.js?v=a907a442d5"></script>
-<script src="js/sheet.js?v=a907a442d5"></script>
-<script src="js/inventory.js?v=a907a442d5"></script>
-<script src="js/shop.js?v=a907a442d5"></script>
-<script src="js/storefront.js?v=a907a442d5"></script>
-<script src="js/maps.js?v=a907a442d5"></script>
-<script src="js/chat.js?v=a907a442d5"></script>
-<script src="js/combat-log.js?v=a907a442d5"></script>
-<script src="js/stat-block.js?v=a907a442d5"></script>
-<script src="js/keeper.js?v=a907a442d5"></script>
-<script src="js/scenes.js?v=a907a442d5"></script>
-<script src="js/npcs.js?v=a907a442d5"></script>
-<script src="js/dialogs.js?v=a907a442d5"></script>
-<script src="js/app.js?v=a907a442d5"></script>
+<script src="js/config.js?v=c912390bf8"></script>
+<script src="js/util.js?v=c912390bf8"></script>
+<script src="js/api.js?v=c912390bf8"></script>
+<script src="js/store.js?v=c912390bf8"></script>
+<script src="js/dice-stage.js?v=c912390bf8"></script>
+<script src="js/dice-tray.js?v=c912390bf8"></script>
+<script src="js/rules.js?v=c912390bf8"></script>
+<script src="js/rulebook.js?v=c912390bf8"></script>
+<script src="js/monsters.js?v=c912390bf8"></script>
+<script src="js/data/items.js?v=c912390bf8"></script>
+<script src="js/sheet-layout.js?v=c912390bf8"></script>
+<script src="js/sheet.js?v=c912390bf8"></script>
+<script src="js/inventory.js?v=c912390bf8"></script>
+<script src="js/shop.js?v=c912390bf8"></script>
+<script src="js/storefront.js?v=c912390bf8"></script>
+<script src="js/maps.js?v=c912390bf8"></script>
+<script src="js/chat-images.js?v=c912390bf8"></script>
+<script src="js/chat.js?v=c912390bf8"></script>
+<script src="js/combat-log.js?v=c912390bf8"></script>
+<script src="js/stat-block.js?v=c912390bf8"></script>
+<script src="js/keeper.js?v=c912390bf8"></script>
+<script src="js/scenes.js?v=c912390bf8"></script>
+<script src="js/npcs.js?v=c912390bf8"></script>
+<script src="js/dialogs.js?v=c912390bf8"></script>
+<script src="js/app.js?v=c912390bf8"></script>
 </body>
 </html>

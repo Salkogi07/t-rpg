@@ -9,7 +9,7 @@ TRPG.dialogs = (() => {
   const field = (label, control) => make('label', {}, make('span', { textContent: label }), control);
   const closeButton = (text = '닫기') => make('button', { type: 'button', className: 'plain', textContent: text, onclick: () => dialog.close() });
   // 창의 내용을 바꾸고 연다
-  function open(...nodes) { dialog.onclose = dialog.oncancel = null; dialog.classList.remove('wide'); dialog.replaceChildren(...nodes); if (!dialog.open) dialog.showModal(); }
+  function open(...nodes) { dialog.onclose = dialog.oncancel = null; dialog.classList.remove('wide', 'photo'); dialog.replaceChildren(...nodes); if (!dialog.open) dialog.showModal(); }
 
   // 되돌릴 수 없는 작업을 실행하기 전에 묻는다
   function confirm(text, action, dangerous = true) {
@@ -157,7 +157,7 @@ TRPG.dialogs = (() => {
       role === 'player' && ['다른 사람 시트', '왼쪽 "다른 캐릭터"를 누르거나, 시트 위의 이름 칸에서 고르면 볼 수 있습니다. 고치는 것은 담당 플레이어와 키퍼만 할 수 있습니다.'],
       canPlay ? ['시트 작성', '종이 시트의 칸에 바로 적으면 자동으로 저장됩니다. 이미 작성한 PDF는 "PDF 불러오기"로 한 번에 넣을 수 있습니다. 능력치 점수와 레벨을 넣으면 파란색 숫자는 자동으로 계산됩니다. 다른 값을 쓰려면 직접 적고, 지우면 자동 계산으로 돌아갑니다.'] : ['보기', '왼쪽 캐릭터 옆의 "시트"를 누르면 채팅 옆에 열립니다. 내용이 바뀌면 바로 보입니다.'],
       canPlay && ['주사위', '입력창 위의 "판정 굴리기"에서 기술, 내성, 무기를 고르면 바로 굴립니다. 키퍼가 판정을 요청하면 글 아래 버튼을 눌러도 됩니다.'],
-      ['이야기', canPlay ? '말하는 사람과 종류를 고르고 Enter로 보냅니다. 줄바꿈은 Shift+Enter입니다. /r 2d6+3 피해 처럼 입력해도 주사위를 굴립니다.' : '왼쪽에서 이야기를 고르면 진행 중인 내용을 읽을 수 있습니다.'],
+      ['이야기', canPlay ? '말하는 사람과 종류를 고르고 Enter로 보냅니다. 줄바꿈은 Shift+Enter입니다. 입력창 옆의 "사진"을 누르거나, 사진을 붙여넣거나 끌어다 놓으면 한 번에 4장까지 올릴 수 있습니다. 올린 사진은 그 이야기를 볼 수 있는 사람에게만 보입니다. /r 2d6+3 피해 처럼 입력해도 주사위를 굴립니다.' : '왼쪽에서 이야기를 고르면 진행 중인 내용을 읽을 수 있습니다.'],
       role === 'player' && ['개인 진행', '왼쪽 "개인 진행"의 내 캐릭터를 누르면 키퍼와 둘이서만 진행하는 이야기가 열립니다.'],
       ['등장인물', '화면 맨 위의 "인물"이나 채팅의 사진을 누르면 지금까지 만난 인물의 소개를 볼 수 있습니다.'],
       role === 'admin' && ['글 지우기', '글에 마우스를 올려 "삭제"를 누르거나, 채팅 위의 "글 지우기"로 여러 개를 골라 지웁니다. 채널 전체를 비울 수도 있습니다. 글은 키퍼만 지울 수 있습니다.'],

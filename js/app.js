@@ -224,7 +224,7 @@ TRPG.app = (() => {
   // 로그인한 사람이 바뀔 때마다 연결을 새로 만든다
   function startSession(userId) {
     session += 1; const number = session;
-    stopLive?.(); state.userId = userId; ready = false; state.rolls = []; TRPG.chat.reset(); TRPG.keeper.reset(); TRPG.combatLog.reset(); TRPG.npcs.reset(); TRPG.shop.reset(); TRPG.storefront.reset(); TRPG.maps.reset(); reload();
+    stopLive?.(); state.userId = userId; ready = false; state.rolls = []; TRPG.chat.reset(); TRPG.chatImages.reset(); TRPG.keeper.reset(); TRPG.combatLog.reset(); TRPG.npcs.reset(); TRPG.shop.reset(); TRPG.storefront.reset(); TRPG.maps.reset(); reload();
     stopLive = api.subscribe((table, payload) => { if (number === session && ready) LIVE_HANDLERS[table]?.(payload); }, status => {
       if (number !== session) return;
       if (status === 'SUBSCRIBED') reload();
@@ -235,7 +235,7 @@ TRPG.app = (() => {
   // 화면을 준비하고 연결을 시작한다
   function start() {
     document.body.classList.toggle('dockWide', remember.get('dockWide', false));
-    TRPG.sheet.build(); TRPG.diceTray.build(); TRPG.chat.build(); TRPG.keeper.build(); TRPG.scenes.build(); TRPG.npcs.build(); TRPG.shop.build(); TRPG.storefront.build(); TRPG.maps.build(); rulesView = TRPG.rulebook.render(byId('rulesView'), { share: TRPG.chat.share, openItem: TRPG.shop.showItem, isKeeper: store.isAdmin });
+    TRPG.sheet.build(); TRPG.diceTray.build(); TRPG.chat.build(); TRPG.chatImages.build(); TRPG.keeper.build(); TRPG.scenes.build(); TRPG.npcs.build(); TRPG.shop.build(); TRPG.storefront.build(); TRPG.maps.build(); rulesView = TRPG.rulebook.render(byId('rulesView'), { share: TRPG.chat.share, openItem: TRPG.shop.showItem, isKeeper: store.isAdmin });
     const problem = api.configProblem();
     if (problem) {
       showStatus('설정 필요'); byId('openAccount').hidden = byId('openHelp').hidden = byId('bottomNav').hidden = byId('sidebar').hidden = true;
