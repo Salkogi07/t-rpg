@@ -277,9 +277,11 @@ TRPG.keeper = (() => {
     TRPG.dialogs.open(make('form', { onsubmit: event => { event.preventDefault(); const picks = rows.filter(({ box }) => box.checked).map(({ id, typed }) => ({ id, typed: typed.disabled ? null : rules.toNumber(typed.value) ?? 0 })); byId('dialog').close(); joinHeroes(picks); } }, make('h2', { textContent: '플레이어 넣기' }),
       ...rows.map(({ id, box, typed, mode }) => make('div', { className: 'pickRow' }, make('label', { className: 'tick' }, box, make('span', { textContent: store.characterName(id) })), mode, typed)), make('div', { className: 'actions' }, make('button', { type: 'button', className: 'plain', textContent: '취소', onclick: () => byId('dialog').close() }), make('button', { textContent: '전투에 넣기' }))));
   }
+  // 전투가 열린 이야기. 준비 중이면 지금 보고 있는 이야기로 본다
+  const fightPlace = () => combat.active ? combat.channelId ?? null : store.state.channelId;
   // 아직 없는 NPC를 골라 넣는 창을 연다
   function openNpcPicker() {
-    const absent = store.npcs().filter(({ id }) => !combat.entries.some(entry => entry.characterId === id)); if (!absent.length) { toast('넣을 등장인물이 없습니다. "인물"에서 먼저 만들어 주세요'); return; }
+    const absent = store.npcs().filter(({ id }) => !combat.entries.some(entry => entry.characterId === id) && store.canUseNpc(id, fightPlace())); if (!absent.length) { toast('이 이야기에서 넣을 수 있는 등장인물이 없습니다. "인물"에서 만들거나 사용할 장을 바꿔 주세요'); return; }
     const boxes = absent.map(({ id }) => make('input', { type: 'checkbox', value: id }));
     TRPG.dialogs.open(make('form', { onsubmit: async event => { event.preventDefault(); const ids = boxes.filter(box => box.checked).map(box => box.value); byId('dialog').close(); for (const id of ids) await addToCombat(id); } }, make('h2', { textContent: 'NPC 넣기' }), ...boxes.map(box => make('label', { className: 'tick' }, box, make('span', { textContent: store.characterName(box.value) + (store.state.characters.get(box.value).is_hidden ? ' (숨김)' : '') }))), make('div', { className: 'actions' }, make('button', { type: 'button', className: 'plain', textContent: '취소', onclick: () => byId('dialog').close() }), make('button', { textContent: '전투에 넣기' }))));
   }
@@ -350,6 +352,7 @@ TRPG.keeper = (() => {
   // 등장인물을 전투 목록에 넣는다
   async function addToCombat(id) {
     if (!loaded) await load(); if (!loaded) return;
+    if (store.isNpc(id) && !store.canUseNpc(id, fightPlace())) { toast(`${store.characterName(id)}은(는) 이 전투가 열린 이야기에서 쓸 수 없는 인물입니다`); return; }
     if (combat.entries.some(entry => entry.characterId === id)) { toast('이미 전투 목록에 있습니다'); return; }
     try {
       const [face] = combat.active ? await api.rollInitiatives(1) : [0], entry = { id: crypto.randomUUID(), characterId: id, name: '', initiative: combat.active ? face + initiativeOf(id) : 0 };

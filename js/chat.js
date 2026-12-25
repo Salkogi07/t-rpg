@@ -123,7 +123,7 @@ TRPG.chat = (() => {
   // 말할 수 있는 캐릭터 목록을 만든다
   function paintSpeakers() {
     const { channelId } = store.state, admin = store.isAdmin(), option = character => [character.id, store.characterName(character.id) + (character.is_hidden ? ' (숨김)' : '')];
-    const mine = store.myCharacters(), groups = [['', [['', admin ? '키퍼' : '플레이어 본인']]], ['등장인물', mine.filter(character => store.isNpc(character.id)).map(option)], ['플레이어 캐릭터', mine.filter(character => !store.isNpc(character.id)).map(option)]].filter(([, items]) => items.length);
+    const mine = store.myCharacters(), groups = [['', [['', admin ? '키퍼' : '플레이어 본인']]], ['등장인물', mine.filter(character => store.isNpc(character.id) && store.canUseNpc(character.id)).map(option)], ['플레이어 캐릭터', mine.filter(character => !store.isNpc(character.id)).map(option)]].filter(([, items]) => items.length);
     if (!admin) groups.reverse();
     const ids = groups.flatMap(([, items]) => items.map(([id]) => id)), setup = channelId + JSON.stringify(groups), preferred = remember.get('speaker', null), select = byId('speaker'), current = select.value;
     if (setup === lastSpeakerSetup) return; lastSpeakerSetup = setup;
@@ -134,11 +134,12 @@ TRPG.chat = (() => {
   // 고른 인물로 바로 말할 수 있게 입력창을 준비한다
   function speakAs(id) {
     if (!store.canPost(store.state.channelId)) { toast('이 이야기에는 글을 쓸 수 없습니다'); return; }
+    if (store.isNpc(id) && !store.canUseNpc(id)) { toast(`${store.characterName(id)}은(는) ${store.npcPlaces(id).map(store.placeName).join(', ')}에서만 쓸 수 있습니다`); return; }
     TRPG.app.showChat(); remember.set('speaker', id); lastSpeakerSetup = ''; paintSpeakers(); paintQuickRolls(); byId('messageBody').focus();
   }
   // 키퍼의 입력창 위에 최근에 쓴 등장인물 버튼을 보여 준다
   function paintNpcBar() {
-    const box = byId('npcBar'), now = byId('speaker').value, known = store.isAdmin() ? store.npcs().map(npc => npc.id) : [];
+    const box = byId('npcBar'), now = byId('speaker').value, known = store.isAdmin() ? store.npcs().map(npc => npc.id).filter(id => store.canUseNpc(id)) : [];
     if (store.isNpc(now)) remember.set('recentNpcs', [now, ...remember.get('recentNpcs', []).filter(id => id !== now)].slice(0, NPC_BAR_SIZE));
     const recent = remember.get('recentNpcs', []).filter(id => known.includes(id)), ids = [...recent, ...known.filter(id => !recent.includes(id))].slice(0, NPC_BAR_SIZE).sort((a, b) => known.indexOf(a) - known.indexOf(b));
     box.hidden = !ids.length; if (box.hidden) return;

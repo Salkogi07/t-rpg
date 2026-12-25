@@ -1,7 +1,7 @@
 'use strict';
 // 등장인물(NPC): 키퍼는 만들고 바로 말하며, 플레이어는 만난 인물의 소개를 본다
 TRPG.npcs = (() => {
-  const { byId, make, fillSelect, segments, signed, report, toast } = TRPG.util;
+  const { byId, make, remember, fillSelect, segments, signed, report, toast } = TRPG.util;
   const { store, api, rules, monsters, statBlock } = TRPG;
   const ATTITUDES = { friendly: ['우호', '설득 같은 영향 판정에 유리'], indifferent: ['무관심', '영향 판정에 변화 없음'], hostile: ['적대', '영향 판정에 불리'] }, INFLUENCE_DC = 15;
   const TEXT_LIMITS = { name: 60, npcRole: 60, npcPlace: 60, npcIntro: 1000, species: 60, npcAge: 60, appearance: 1000, voice: 1000, goal: 1000, secret: 2500 };
@@ -43,8 +43,8 @@ TRPG.npcs = (() => {
   function build() {
     byId('npcView').append(
       make('form', { id: 'npcQuick', onsubmit: quickCreate }, field('새 인물 이름', make('input', { id: 'npcQuickName', maxLength: TEXT_LIMITS.name, required: true, autocomplete: 'off', placeholder: '예: 여관 주인 도란' })), field('태도', make('select', { id: 'npcQuickAttitude' })), make('button', { textContent: '만들고 바로 말하기' }), make('button', { type: 'button', className: 'plain', id: 'npcDetail', textContent: '자세히 정하고 만들기', onclick: () => openEditor(null) }),
-        make('label', { className: 'tick' }, make('input', { type: 'checkbox', id: 'npcQuickHidden' }), make('span', { textContent: '정체 숨기기 (플레이어에게 "알 수 없는 인물"로 보임)' }))),
-      make('div', { className: 'npcFind' }, make('input', { type: 'search', id: 'npcSearch', placeholder: '이름, 역할, 장소로 찾기', ariaLabel: '등장인물 찾기', oninput: paintList }), make('div', { id: 'npcFilter', className: 'segments', role: 'group', ariaLabel: '태도로 나누기' })), make('div', { id: 'npcList' }));
+        make('label', { className: 'tick' }, make('input', { type: 'checkbox', id: 'npcQuickHidden' }), make('span', { textContent: '정체 숨기기 (플레이어에게 "알 수 없는 인물"로 보임)' })), make('label', { className: 'tick' }, make('input', { type: 'checkbox', id: 'npcQuickHere' }), make('span', { id: 'npcQuickPlace' }))),
+      make('div', { className: 'npcFind' }, make('input', { type: 'search', id: 'npcSearch', placeholder: '이름, 역할, 장소로 찾기', ariaLabel: '등장인물 찾기', oninput: paintList }), make('div', { id: 'npcFilter', className: 'segments', role: 'group', ariaLabel: '태도로 나누기' }), make('label', { id: 'npcHereRow', className: 'tick' }, make('input', { type: 'checkbox', id: 'npcHere', checked: remember.get('npcHere', false), onchange: event => { remember.set('npcHere', event.target.checked); paintList(); } }), make('span', { textContent: '지금 이야기에서 쓸 수 있는 인물만 보기' }))), make('div', { id: 'npcList' }));
     fillSelect(byId('npcQuickAttitude'), attitudeOptions(), 'indifferent');
     segments(byId('npcFilter'), [['all', '전체'], ...attitudeOptions()], 'all', paintList);
   }
@@ -59,32 +59,32 @@ TRPG.npcs = (() => {
 
   function paint() {
     if (store.state.dock !== 'npcs') return;
-    byId('npcQuick').hidden = byId('npcFilter').hidden = !store.isAdmin();
+    byId('npcQuick').hidden = byId('npcFilter').hidden = byId('npcHereRow').hidden = !store.isAdmin(); byId('npcQuickPlace').textContent = `"${store.channelName(store.state.channelId)}"에서만 쓰기`;
     if (byId('npcList').contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
     paintList();
   }
   // 찾는 말과 태도에 맞는 인물을 장소별로 보여 준다
   function paintList() {
     const words = byId('npcSearch').value.trim().toLowerCase(), attitude = store.isAdmin() ? byId('npcFilter').dataset.value : 'all';
-    const shown = store.npcs().filter(({ id, data }) => [data.name, data.npcRole, data.npcPlace].join(' ').toLowerCase().includes(words) && (attitude === 'all' || secretOf(id).attitude === attitude));
+    const shown = store.npcs().filter(({ id, data }) => [data.name, data.npcRole, data.npcPlace].join(' ').toLowerCase().includes(words) && (attitude === 'all' || secretOf(id).attitude === attitude) && (!store.isAdmin() || !byId('npcHere').checked || store.canUseNpc(id)));
     const places = Map.groupBy ? Map.groupBy(shown, npc => npc.data.npcPlace || '') : shown.reduce((map, npc) => map.set(npc.data.npcPlace || '', [...(map.get(npc.data.npcPlace || '') || []), npc]), new Map());
     byId('npcList').replaceChildren(...(shown.length ? [...places].sort(([a], [b]) => !a - !b || a.localeCompare(b, 'ko')).flatMap(([place, list]) => [make('h3', { textContent: place || '장소 미정' }), ...list.map(card)])
       : [make('p', { textContent: store.npcs().length ? '조건에 맞는 인물이 없습니다.' : store.isAdmin() ? '이름만 적으면 바로 그 인물로 말할 수 있습니다. 자세한 정보는 나중에 채워도 됩니다.' : '아직 소개된 인물이 없습니다.' })]));
   }
   // 등장인물 한 명의 카드를 만든다
   function card(npc) {
-    const { id, data, is_hidden: hidden } = npc, name = store.characterName(id), admin = store.isAdmin(), secret = secretOf(id);
+    const { id, data, is_hidden: hidden } = npc, name = store.characterName(id), admin = store.isAdmin(), secret = secretOf(id), places = admin ? store.npcPlaces(id) : null, usable = store.canUseNpc(id);
     const button = (text, onclick, className = 'plain') => make('button', { type: 'button', textContent: text, onclick, className });
     const attitude = admin && make('select', { ariaLabel: name + ' 태도', className: 'attitude ' + secret.attitude, title: ATTITUDES[secret.attitude][1], onchange: event => saveSecret(id, { attitude: event.target.value }) }); if (attitude) fillSelect(attitude, attitudeOptions(), secret.attitude);
-    return make('article', { className: 'npcCard' + (hidden ? ' hiddenNpc' : '') }, make('button', { type: 'button', className: 'avatarButton', ariaLabel: name + ' 보기', onclick: () => showProfile(id) }, store.avatar(id)),
-      make('div', {}, make('b', { textContent: name }), make('small', { textContent: [data.npcRole, hidden && '정체 숨김'].filter(Boolean).join(' · ') || (admin ? '역할 미정' : '') }), data.npcIntro && make('p', { textContent: data.npcIntro }), admin && secret.notes && make('p', { className: 'secretNote', textContent: secret.notes })),
+    return make('article', { className: 'npcCard' + (hidden ? ' hiddenNpc' : '') + (admin && !usable ? ' notHere' : '') }, make('button', { type: 'button', className: 'avatarButton', ariaLabel: name + ' 보기', onclick: () => showProfile(id) }, store.avatar(id)),
+      make('div', {}, make('b', { textContent: name }), make('small', { textContent: [data.npcRole, hidden && '정체 숨김'].filter(Boolean).join(' · ') || (admin ? '역할 미정' : '') }), places && make('small', { className: 'npcPlaces', textContent: `사용할 곳: ${places.map(store.placeName).join(', ')}${usable ? '' : ' (지금 이야기에서는 쓸 수 없음)'}` }), data.npcIntro && make('p', { textContent: data.npcIntro }), admin && secret.notes && make('p', { className: 'secretNote', textContent: secret.notes })),
       attitude, admin && make('div', { className: 'actions' }, button('말하기', () => TRPG.chat.speakAs(id), 'gold'), button('영향 판정', () => requestInfluence(id)), button('전투에 추가', () => TRPG.keeper.addToCombat(id)), button(hidden ? '정체 공개' : '정체 숨기기', () => TRPG.keeper.toggleHidden(id)), button('고치기', () => openEditor(id))));
   }
   // 이름만으로 인물을 만들고 입력창을 그 인물로 바꾼다
   async function quickCreate(event) {
     event.preventDefault(); const name = byId('npcQuickName').value.trim(), button = event.submitter; if (!name) return; if (button) button.disabled = true;
     try {
-      const npc = await create({ name }, byId('npcQuickHidden').checked, { attitude: byId('npcQuickAttitude').value, notes: '' });
+      const npc = await create({ name, ...(byId('npcQuickHere').checked && { sceneIds: [store.placeKey(store.state.channelId)] }) }, byId('npcQuickHidden').checked, { attitude: byId('npcQuickAttitude').value, notes: '' });
       byId('npcQuick').reset(); byId('npcQuickAttitude').value = 'indifferent'; TRPG.app.paint(); TRPG.chat.speakAs(npc.id);
     } catch (error) { report('Npcs', error); }
     if (button) button.disabled = false;
@@ -108,6 +108,18 @@ TRPG.npcs = (() => {
     return select;
   }
 
+  // 인물을 쓸 장을 고르는 칸. 진행 중인 장과 소장, 이미 고른 곳, 플레이어의 개인 이야기를 보여 준다
+  function placePicker(chosen) {
+    const picked = new Set(chosen ?? []), box = make('div', { className: 'chips placeChips' }), node = make('div', {}); let limited = !!chosen;
+    const chip = (text, active, onclick) => { const item = make('button', { type: 'button', className: 'chipPick', textContent: text, onclick }); item.setAttribute('aria-pressed', active); return item; };
+    const { chapters, soloScenes, childrenOf } = TRPG.scenes, keys = [store.MAIN_STORY, ...[...chapters(), ...soloScenes()].flatMap(scene => [scene, ...childrenOf(scene.id)]).filter(scene => !store.isSceneClosed(scene) || picked.has(scene.id)).map(({ id }) => id), ...store.heroes().map(({ id }) => id)];
+    // 처음 "정한 곳에서만"을 누르면 지금 보고 있는 이야기를 골라 둔다
+    function draw() {
+      box.hidden = !limited; box.replaceChildren(...keys.map(key => chip(store.placeName(key), picked.has(key), () => { if (picked.has(key)) picked.delete(key); else picked.add(key); draw(); })));
+      node.replaceChildren(make('div', { className: 'chips' }, chip('어디서나', !limited, () => { limited = false; draw(); }), chip('정한 곳에서만', limited, () => { limited = true; if (!picked.size) picked.add(store.placeKey(store.state.channelId)); draw(); })), box);
+    }
+    draw(); return { node, read: () => limited ? [...picked] : [], isEmpty: () => limited && !picked.size };
+  }
   // 큰 사진과 소개가 있는 창을 연다. 키퍼에게는 비밀도 보인다
   function showProfile(id) {
     const { data } = store.state.characters.get(id), secret = secretOf(id), admin = store.isAdmin();
@@ -121,6 +133,7 @@ TRPG.npcs = (() => {
     const controls = { name: input('name', data.name), npcRole: input('npcRole', data.npcRole, '예: 여관 주인, 의뢰인'), npcPlace: input('npcPlace', data.npcPlace, '예: 은빛 사슴 여관'), species: input('species', data.species, '예: 드워프'), npcAge: input('npcAge', data.npcAge, '예: 50대 남성'), appearance: input('appearance', data.appearance, '키, 머리색, 옷차림, 눈에 띄는 특징'), npcIntro: input('npcIntro', data.npcIntro, '플레이어가 알고 있는 이야기') };
     const notes = { voice: input('voice', parts.voice, '예: 말끝을 흐린다, 수염을 만진다'), goal: input('goal', parts.goal, '이 인물이 바라는 것'), secret: input('secret', parts.secret, '플레이어에게 숨긴 사실') };
     controls.name.id = 'npcName'; controls.name.required = true;
+    const placeForm = placePicker(id ? store.npcPlaces(id) : byId('npcQuickHere').checked ? [store.placeKey(store.state.channelId)] : null);
     const attitude = make('select'), photo = make('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif' }), hidden = make('input', { type: 'checkbox', checked: npc ? npc.is_hidden : byId('npcQuickHidden').checked }), submit = make('button', { textContent: id ? '저장' : '만들고 바로 말하기' });
     fillSelect(attitude, attitudeOptions(), secret.attitude);
     // 전투 수치: 견본을 고르면 칸이 채워지고, 직접 고칠 수도 있다
@@ -137,9 +150,10 @@ TRPG.npcs = (() => {
     const form = make('form', { id: 'npcEditor', onsubmit: async event => {
       event.preventDefault(); if (!controls.name.value.trim()) return;
       const wrong = Object.values(numbers).find(control => control.value.trim() && rules.toNumber(control.value) === null); if (wrong) { toast(`${wrong.title}은(는) 숫자로 적어 주세요`); wrong.focus(); return; }
+      if (placeForm.isEmpty()) { toast('인물을 쓸 장을 하나 이상 골라 주세요'); return; }
       submit.disabled = true;
       try {
-        const block = blockForm.read(), patch = { ...Object.fromEntries(Object.entries({ ...controls, ...numbers }).map(([key, control]) => [key, control.value.trim()])), speed: block.speed || '', ...sheetPatch(block) };
+        const block = blockForm.read(), patch = { ...Object.fromEntries(Object.entries({ ...controls, ...numbers }).map(([key, control]) => [key, control.value.trim()])), speed: block.speed || '', ...sheetPatch(block), sceneIds: placeForm.read() };
         // 최대 HP가 바뀌면 현재 HP도 가득 채운다
         if (patch.hpMax !== (data.hpMax || '')) patch.hp = patch.hpMax; else delete patch.hp;
         const secretValues = { stat_block: block, attitude: attitude.value, notes: joinNotes(Object.fromEntries(Object.entries(notes).map(([key, control]) => [key, control.value.trim()]))) };
@@ -148,11 +162,12 @@ TRPG.npcs = (() => {
         if (!saved) saved = created = await create(Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== '')), hidden.checked, secretValues);
         else { saved.updated_at = await api.patchCharacter(saved.id, patch); saved.data = { ...saved.data, ...patch }; secrets.set(saved.id, await api.saveNpcSecret({ character_id: saved.id, ...secretValues })); if (hidden.checked !== saved.is_hidden) await TRPG.keeper.toggleHidden(saved.id); }
         if (photo.files[0]) saved.avatar_path = await api.saveAvatar(saved, photo.files[0]);
-        byId('dialog').close(); TRPG.app.paint(); if (npc) toast('저장했습니다'); else { byId('npcQuick').reset(); byId('npcQuickAttitude').value = 'indifferent'; TRPG.chat.speakAs(saved.id); }
+        byId('dialog').close(); TRPG.app.paint(); if (npc) toast('저장했습니다'); else { byId('npcQuick').reset(); byId('npcQuickAttitude').value = 'indifferent'; if (store.canUseNpc(saved.id)) TRPG.chat.speakAs(saved.id); else toast('인물을 만들었습니다. 정한 장에서 쓸 수 있습니다'); }
       } catch (error) { report('Npcs', error); submit.disabled = false; TRPG.app.paint(); }
     } }, make('h2', { textContent: id ? '등장인물 고치기' : '등장인물 만들기' }),
       make('h3', { textContent: '누구인가 (모두에게 보임)' }), make('div', { className: 'makeGrid' }, field('이름', controls.name), field('역할', controls.npcRole), field('장소', controls.npcPlace), field('종족', controls.species), field('나이, 성별', controls.npcAge), field('사진', photo), field('외모', controls.appearance), field('소개', controls.npcIntro)),
       make('h3', { textContent: '연기와 비밀 (키퍼만 보임)' }), make('div', { className: 'makeGrid' }, field('태도', attitude), field('말투와 버릇', notes.voice), field('목적', notes.goal), field('비밀', notes.secret)), make('label', { className: 'tick' }, hidden, make('span', { textContent: '정체 숨기기 ("알 수 없는 인물"로 보임)' })),
+      make('h3', { textContent: '사용할 장 (키퍼만 보임)' }), placeForm.node, make('p', { className: 'cap', textContent: '정한 곳이 아니면 말하는 사람 목록과 전투에 나오지 않습니다. 장을 고르면 그 소장에서도 쓸 수 있습니다.' }),
       make('h3', { textContent: '전투 수치 (싸우지 않는 인물이면 비워 둬도 됨)' }), combat, blockForm.node,
       make('div', { className: 'actions' }, id && make('button', { type: 'button', className: 'plain danger', textContent: '삭제', onclick: () => remove(id) }), id && make('button', { type: 'button', className: 'plain', textContent: '전체 시트 열기', onclick: () => { byId('dialog').close(); TRPG.app.openSheet(id); } }), make('button', { type: 'button', className: 'plain', textContent: '취소', onclick: () => byId('dialog').close() }), submit));
     TRPG.dialogs.open(form); byId('dialog').classList.add('wide'); controls.name.focus();

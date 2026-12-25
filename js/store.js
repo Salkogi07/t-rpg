@@ -27,6 +27,12 @@ TRPG.store = (() => {
   const isNpc = id => state.characters.get(id)?.kind === 'npc';
   // 키퍼가 받은 등장인물의 능력치를 공개 정보와 합친다. 플레이어는 받은 능력치가 없어 공개 정보만 남는다
   const withStats = (character, known = null) => character.kind === 'npc' && isAdmin() ? { ...character, data: { ...state.npcStats.get(character.id)?.data, ...known?.data, ...character.data } } : character;
+  // 인물을 쓸 수 있는 곳. 정하지 않았거나 정한 장이 모두 지워졌으면 null(어디서나)이다. 이 값은 키퍼만 받는다
+  const MAIN_STORY = 'main', placeKey = channelId => channelId ?? MAIN_STORY;
+  function npcPlaces(id) { const chosen = state.characters.get(id)?.data.sceneIds, kept = (Array.isArray(chosen) ? chosen : []).filter(key => key === MAIN_STORY || state.scenes.has(key) || state.characters.has(key)); return kept.length ? kept : null; }
+  // 이 이야기에서 인물을 쓸 수 있는지 확인한다. 장을 고르면 그 소장에서도 쓸 수 있다
+  function canUseNpc(id, channelId = state.channelId) { const places = npcPlaces(id); return !places || places.includes(placeKey(channelId)) || places.includes(state.scenes.get(channelId)?.parent_id); }
+  const placeName = key => channelName(key === MAIN_STORY ? null : key);
   const heroes = () => [...state.characters.values()].filter(character => character.kind !== 'npc');
   const npcs = () => [...state.characters.values()].filter(character => character.kind === 'npc');
   const myCharacters = () => [...state.characters.values()].filter(character => canEdit(character.id));
@@ -48,5 +54,5 @@ TRPG.store = (() => {
     return box;
   }
 
-  return { isSceneClosed, partyIn, state, role, isAdmin, isReader, canEdit, canPost, canSeeStory, canCreateHero, placeOf, channelOf, isNpc, withStats, heroes, npcs, myCharacters, characterName, memberName, channelName, avatar };
+  return { isSceneClosed, partyIn, state, role, isAdmin, isReader, canEdit, canPost, canSeeStory, canCreateHero, placeOf, channelOf, isNpc, MAIN_STORY, placeKey, npcPlaces, canUseNpc, placeName, withStats, heroes, npcs, myCharacters, characterName, memberName, channelName, avatar };
 })();
