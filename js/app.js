@@ -4,7 +4,7 @@ TRPG.app = (() => {
   const { byId, make, report, remember } = TRPG.util;
   const { store, api } = TRPG, { state } = store;
   const DOCK_NAMES = { dice: '주사위', sheet: '캐릭터 시트', keeper: '키퍼 진행', rules: '룰과 자료', npcs: '등장인물', shop: '상점과 아이템', maps: '지도' }, MORE_DOCKS = ['npcs', 'maps', 'rules'], NARROW = matchMedia('(max-width:900px)'), FRESH_ROLL_MS = 20000, RETRY_MS = 5000, REVISION_DELAY_MS = 150;
-  const ROLE_VIEWS = { admin: ['키퍼 화면', 'keeper'], player: ['플레이어 화면', 'sheet'], viewer: ['열람 화면', 'dice'] };
+  const ROLE_VIEWS = { owner: ['관리자 화면', 'keeper'], admin: ['키퍼 화면', 'keeper'], player: ['플레이어 화면', 'sheet'], viewer: ['열람 화면', 'dice'] };
   let rulesView = null, paintedRole, stopLive = null, ready = false, session = 0;
 
   // 상태 문구를 표시한다. retry가 있으면 다시 시도 버튼을 붙인다
@@ -18,7 +18,7 @@ TRPG.app = (() => {
   // 화면 전체를 현재 상태에 맞춘다
   function paint() {
     if (!ready) return;
-    const { settings, characters } = state, readable = settings?.public_view || ['admin', 'player', 'viewer'].includes(store.role());
+    const { settings, characters } = state, readable = settings?.public_view || store.isReader();
     if (!characters.has(state.characterId)) state.characterId = (store.heroes().find(({ id }) => store.canEdit(id)) ?? store.heroes()[0])?.id ?? null;
     if (paintedRole !== store.role()) applyRole();
     if (state.channelId && !state.scenes.has(state.channelId) && !(characters.has(state.channelId) && store.canSeeStory(state.channelId))) { state.channelId = null; TRPG.chat.load(); }
@@ -165,7 +165,7 @@ TRPG.app = (() => {
     },
   };
   // 공개 열람이 바뀌면 볼 수 있는 내용이 달라지므로 다시 읽는다
-  function reloadIfHidden() { if (!['admin', 'player', 'viewer'].includes(store.role())) reload(); }
+  function reloadIfHidden() { if (!store.isReader()) reload(); }
 
   // 서버의 최신 내용을 다시 읽는다
   async function reload() {

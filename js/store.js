@@ -4,7 +4,10 @@ TRPG.store = (() => {
   const state = { userId: null, settings: null, profiles: new Map(), characters: new Map(), scenes: new Map(), rolls: [], encounter: null, requests: [], npcStats: new Map(), shops: new Map(), shopItems: new Map(), maps: new Map(), dock: null, characterId: null, channelId: null };
 
   const role = () => state.profiles.get(state.userId)?.role ?? null;
-  const isAdmin = () => role() === 'admin';
+  // 진행 권한이 있는 역할: 관리자(owner)는 키퍼(admin)의 일을 모두 할 수 있다
+  const KEEPER_ROLES = ['owner', 'admin'], READER_ROLES = [...KEEPER_ROLES, 'player', 'viewer'];
+  const isAdmin = () => KEEPER_ROLES.includes(role());
+  const isReader = () => READER_ROLES.includes(role());
   // 소장은 자신이나 상위 장이 끝나면 끝난 것으로 본다
   const isSceneClosed = scene => scene.is_closed || !!state.scenes.get(scene.parent_id)?.is_closed;
   // 아래 판단은 버튼 표시용이며 실제 차단은 데이터베이스 규칙이 담당한다
@@ -12,7 +15,7 @@ TRPG.store = (() => {
   const canPost = channelId => {
     const scene = state.scenes.get(channelId);
     if (scene) return isAdmin() || (role() === 'player' && !isSceneClosed(scene) && scene.members.includes(state.userId));
-    return channelId ? canEdit(channelId) : ['admin', 'player'].includes(role());
+    return channelId ? canEdit(channelId) : isAdmin() || role() === 'player';
   };
   // 개인 이야기를 볼 수 있는지 확인한다 (담당자, 키퍼, 공개한 이야기)
   const canSeeStory = id => canEdit(id) || state.characters.get(id)?.story_open === true;
@@ -30,6 +33,7 @@ TRPG.store = (() => {
   // 이 이야기에 참가하는 플레이어 캐릭터. 장면이면 그 참가자의 캐릭터만, 아니면 담당자가 있는 모두
   const partyIn = channelId => heroes().filter(({ owner_id: owner }) => owner && (state.scenes.get(channelId)?.members.includes(owner) ?? true));
   const characterName = id => id ? state.characters.get(id)?.name || (state.characters.has(id) ? '이름 없는 캐릭터' : isAdmin() ? '삭제된 캐릭터' : '알 수 없는 인물') : '';
+  // 관리자 계정은 키퍼에게 전달되지 않으므로, 찾을 수 없는 사람은 이름 대신 "알 수 없음"으로 보인다
   const memberName = id => state.profiles.get(id)?.display_name || '알 수 없음';
   // 소장은 "1장 / 지하실 탐사"처럼 상위 장 이름을 함께 적는다
   function sceneName(id) { const scene = state.scenes.get(id), parent = state.scenes.get(scene?.parent_id); return scene && (parent ? `${parent.name} / ${scene.name}` : scene.name); }
@@ -44,5 +48,5 @@ TRPG.store = (() => {
     return box;
   }
 
-  return { isSceneClosed, partyIn, state, role, isAdmin, canEdit, canPost, canSeeStory, canCreateHero, placeOf, channelOf, isNpc, withStats, heroes, npcs, myCharacters, characterName, memberName, channelName, avatar };
+  return { isSceneClosed, partyIn, state, role, isAdmin, isReader, canEdit, canPost, canSeeStory, canCreateHero, placeOf, channelOf, isNpc, withStats, heroes, npcs, myCharacters, characterName, memberName, channelName, avatar };
 })();

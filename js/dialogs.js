@@ -3,7 +3,8 @@
 TRPG.dialogs = (() => {
   const { byId, make, fillSelect, report, toast, explain } = TRPG.util;
   const { store, api } = TRPG;
-  const ROLES = [['guest', '승인 대기'], ['viewer', '열람자'], ['player', '플레이어'], ['admin', '키퍼']], PASSWORD_MIN = 4;
+  // 앱에서 정해 줄 수 있는 역할. 관리자(owner)는 여기서 주거나 뺄 수 없다
+  const ROLES = [['guest', '승인 대기'], ['viewer', '열람자'], ['player', '플레이어'], ['admin', '키퍼']], OWNER_ROLE = ['owner', '관리자'], PASSWORD_MIN = 4;
   const dialog = byId('dialog');
   const field = (label, control) => make('label', {}, make('span', { textContent: label }), control);
   const closeButton = (text = '닫기') => make('button', { type: 'button', className: 'plain', textContent: text, onclick: () => dialog.close() });
@@ -80,7 +81,7 @@ TRPG.dialogs = (() => {
   // 내 이름과 비밀번호를 바꾸는 창을 연다
   function account() {
     const me = store.state.profiles.get(store.state.userId), name = make('input', { value: me?.display_name || '', maxLength: 30, required: true });
-    const password = make('input', { type: 'password', minLength: PASSWORD_MIN, required: true, autocomplete: 'new-password' }), role = ROLES.find(([key]) => key === me?.role)?.[1] || '승인 대기';
+    const password = make('input', { type: 'password', minLength: PASSWORD_MIN, required: true, autocomplete: 'new-password' }), role = [...ROLES, OWNER_ROLE].find(([key]) => key === me?.role)?.[1] || '승인 대기';
     const nameForm = make('form', { onsubmit: async event => { event.preventDefault(); try { await api.renameMember(store.state.userId, name.value.trim()); toast('이름을 바꿨습니다'); } catch (error) { report('Account', error); } } }, field('표시 이름', name), make('button', { textContent: '이름 저장' }));
     const passwordForm = make('form', { onsubmit: async event => { event.preventDefault(); try { await api.changePassword(password.value); password.value = ''; toast('비밀번호를 바꿨습니다'); } catch (error) { report('Account', error); } } }, field(`새 비밀번호 (${PASSWORD_MIN}자 이상)`, password), make('button', { textContent: '비밀번호 변경' }));
     open(make('h2', { textContent: '내 정보' }), make('p', { textContent: '역할: ' + role }), nameForm, passwordForm,
@@ -93,14 +94,14 @@ TRPG.dialogs = (() => {
     const form = make('form', { onsubmit: async event => { event.preventDefault(); try { await api.saveSettings({ campaign_name: name.value.trim(), public_view: open_.checked }); toast('설정을 저장했습니다'); } catch (error) { report('Admin', error); } } },
       field('캠페인 이름', name), make('label', { className: 'tick' }, open_, make('span', { textContent: '로그인하지 않은 사람도 링크로 열람 허용' })), make('button', { textContent: '설정 저장' }));
     const members = [...profiles.values()].map(profile => {
-      const title = make('input', { value: profile.display_name, maxLength: 30, ariaLabel: '참가자 이름' }), role = make('select', { ariaLabel: profile.display_name + ' 역할', disabled: profile.id === userId });
-      fillSelect(role, ROLES, profile.role);
+      const title = make('input', { value: profile.display_name, maxLength: 30, ariaLabel: '참가자 이름' }), role = make('select', { ariaLabel: profile.display_name + ' 역할', disabled: profile.id === userId || profile.role === 'owner' });
+      fillSelect(role, profile.role === 'owner' ? [OWNER_ROLE] : ROLES, profile.role);
       title.onchange = async () => { try { await api.renameMember(profile.id, title.value.trim()); toast('이름을 바꿨습니다'); } catch (error) { title.value = profile.display_name; report('Admin', error); } };
       role.onchange = async () => {
         const before = store.state.profiles.get(profile.id)?.role;
         try { await api.setRole(profile.id, role.value); toast('역할을 바꿨습니다'); } catch (error) { role.value = before; report('Admin', error); }
       };
-      return make('div', { className: 'member' }, title, role, profile.role !== 'admin' && make('button', { type: 'button', className: 'plain', textContent: '비밀번호 재설정', onclick: async () => { try { showCode(profile.display_name, await api.createReset(profile.id), true); } catch (error) { report('Admin', error); } } }));
+      return make('div', { className: 'member' }, title, role, !['owner', 'admin'].includes(profile.role) && make('button', { type: 'button', className: 'plain', textContent: '비밀번호 재설정', onclick: async () => { try { showCode(profile.display_name, await api.createReset(profile.id), true); } catch (error) { report('Admin', error); } } }));
     });
     const who = make('input', { id: 'inviteName', required: true, maxLength: 30, placeholder: '예: 민수', autocomplete: 'off' }), as = make('select', { id: 'inviteRole' }), character = make('select', { id: 'inviteCharacter' }), waiting = make('div', { id: 'inviteList' });
     fillSelect(as, [['player', '플레이어'], ['viewer', '열람자']]);
@@ -127,7 +128,7 @@ TRPG.dialogs = (() => {
 
   // 역할에 맞는 사용법을 보여 준다
   function help() {
-    const role = store.role(), canPlay = role === 'admin' || role === 'player';
+    const role = store.isAdmin() ? 'admin' : store.role(), canPlay = role === 'admin' || role === 'player';
     const guides = [
       role === 'admin' && ['캐릭터 준비', '왼쪽 목록 아래의 "플레이어 캐릭터 만들기"로 만들고 담당 플레이어를 정합니다. 플레이어도 자기 캐릭터를 하나씩 직접 만들 수 있습니다. 참가자 초대와 역할 변경은 "관리"에서 합니다.'],
       role === 'admin' && ['진행', '화면 맨 위의 "진행"을 누르면 옆에 열립니다. 파티의 HP와 상시 감지를 한눈에 보고, 적을 추가해 전투 순서를 관리합니다. 숨긴 적과 적의 HP, 키퍼 메모는 플레이어에게 보이지 않습니다.'],
