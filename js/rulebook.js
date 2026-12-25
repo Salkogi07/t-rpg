@@ -1,7 +1,6 @@
 'use strict';
-// 기본 룰 요약. SRD 5.2.1(CC-BY-4.0)을 바탕으로 우리말로 새로 정리한 내용이며 원문을 옮긴 것이 아님
-// part 가 keeper 인 장은 키퍼 파트, 없으면 플레이어 파트
-// 구성: 장 > 항목 [제목, 설명 또는 표, 검색어]. 표는 { head, rows } 형태
+// 룰북: 왼쪽 목차에서 장을 골라 읽고, 한국어나 영어로 모든 장을 한 번에 찾는다
+// 내용은 js/data 폴더에 있고 룰 화면을 처음 열 때 불러온다. 새 장은 자료 파일에 더하고, 새 묶음은 GROUPS에 한 줄만 더한다
 TRPG.rulebook = (() => {
   const CONDITIONS = [
     ['장님', 'blinded', '볼 수 없음. 시각이 필요한 판정은 자동 실패. 나를 향한 공격은 유리, 내 공격은 불리.'],
@@ -20,124 +19,101 @@ TRPG.rulebook = (() => {
     ['무의식', 'unconscious', '행동불능에 넘어짐, 든 것을 떨어뜨림. 근력·민첩 내성 자동 실패. 나를 향한 공격은 유리하고, 5피트 안에서 맞으면 치명타.'],
   ];
   const BUDGET = [[50, 75, 100], [100, 150, 200], [150, 225, 400], [250, 375, 500], [500, 750, 1100], [600, 1000, 1400], [750, 1300, 1700], [1000, 1700, 2100], [1300, 2000, 2600], [1600, 2300, 3100], [1900, 2900, 4100], [2200, 3700, 4700], [2600, 4200, 5400], [2900, 4900, 6200], [3300, 5400, 7800], [3800, 6100, 9800], [4500, 7200, 11700], [5000, 8700, 14200], [5500, 10700, 17200], [6400, 13200, 22000]];
-  const CHAPTERS = [
-    { id: 'basics', name: '판정의 기본', items: [
-      ['d20 판정', '주사위는 키퍼가 요청할 때 굴림. d20을 굴려 능력 수정치를 더하고, 숙련된 일이면 숙련 보너스도 더함. 합이 목표값(DC나 방어도) 이상이면 성공. 능력 판정, 내성 굴림, 공격 굴림이 모두 이 방식임.'],
-      ['유리와 불리', 'd20 두 개를 굴려 유리하면 높은 값, 불리하면 낮은 값을 씀. 여러 번 겹쳐도 두 개까지만 굴리고, 둘 다 있으면 서로 지워져 하나만 굴림.'],
-      ['능력 수정치', '(점수 - 10)을 2로 나누고 내림. 10~11은 +0, 12~13은 +1, 14~15는 +2, 8~9는 -1.'],
-      ['숙련 보너스', { head: ['레벨', '보너스'], rows: [['1~4', '+2'], ['5~8', '+3'], ['9~12', '+4'], ['13~16', '+5'], ['17~20', '+6']] }],
-      ['상시 능력', '굴리지 않고 쓰는 값. 10 + 해당 판정 보너스. 유리하면 +5, 불리하면 -5. 숨은 것을 알아채는지는 주로 상시 감지로 정함.', '패시브 수동 감지'],
-      ['영웅적 고양감', '주사위를 굴린 직후에 써서 한 개를 다시 굴리고 새 결과를 씀. 하나만 가질 수 있고, 남으면 없는 동료에게 줄 수 있음.', '영감 인스피레이션'],
-      ['내림 규칙', '나눗셈에서 나온 소수는 따로 말이 없으면 버림.'],
-    ] },
-    { id: 'actions', name: '행동', items: [
-      ['내 차례에 할 수 있는 것', '이동 속도만큼 이동 + 행동 1번. 특성이나 주문이 허락하면 추가 행동 1번. 반응행동은 다음 내 차례까지 1번. 문 열기 같은 간단한 물건 조작 1번은 공짜.', '턴 보너스 액션 리액션'],
-      ['공격', '무기나 맨손으로 한 번 공격. 무기 하나를 꺼내거나 넣을 수 있음.'],
-      ['질주', '이번 차례에 이동 속도만큼 더 이동.', '대시'],
-      ['이탈', '이번 차례 동안 이동해도 기회공격을 받지 않음.', '디스인게이지'],
-      ['회피', '다음 내 차례까지, 볼 수 있는 상대의 공격은 불리하고 나는 민첩 내성에 유리. 행동불능이 되거나 이동 속도가 0이면 사라짐.', '닷지'],
-      ['돕기', '동료의 다음 판정이나, 내 5피트 안의 적에 대한 동료의 다음 공격에 유리를 줌.'],
-      ['숨기', '크게 가려져 있거나 3/4 이상 엄폐한 채 적의 시야 밖에서 DC 15 은신 판정. 성공하면 투명 상태가 되고, 그 합계가 나를 찾는 감지 판정의 DC가 됨. 소리를 내거나 공격하거나 발각되면 끝남.', '은신'],
-      ['영향 주기', '설득, 기만, 위협 등으로 상대를 움직임. 망설이는 상대에게만 굴리며 DC는 15와 상대의 지능 점수 중 높은 값. 실패하면 24시간 뒤에 다시 시도.', '사회 대화'],
-      ['마법', '행동이 필요한 주문을 시전하거나 마법 물품을 씀.'],
-      ['준비', '조건과 할 일을 정해 두고, 조건이 일어나면 반응행동으로 실행. 주문을 준비하면 집중이 필요함.', '레디'],
-      ['수색 / 탐구', '수색은 지혜(감지, 통찰, 의학, 생존), 탐구는 지능(비전, 역사, 조사, 자연, 종교) 판정으로 정보를 찾음.'],
-      ['활용', '행동이 필요한 물건을 사용함.'],
-    ] },
-    { id: 'combat', name: '전투', items: [
-      ['전투 진행 순서', '1) 위치를 정함. 2) 모두 우선권(민첩 판정)을 굴림. 3) 높은 순서대로 차례를 가짐. 모두 한 번씩 하면 1라운드이며 약 6초.', '이니셔티브'],
-      ['기습', '전투가 시작될 때 눈치채지 못한 쪽은 우선권 굴림에 불리.'],
-      ['공격 굴림', 'd20 + 능력 수정치 + 숙련 보너스가 방어도 이상이면 명중. 근접은 근력, 원거리는 민첩. 자연 20은 무조건 명중이자 치명타, 자연 1은 무조건 빗나감.'],
-      ['치명타', '피해 주사위를 두 배로 굴린 뒤 수정치는 한 번만 더함.', '크리티컬'],
-      ['엄폐', { head: ['엄폐', '효과'], rows: [['절반', '방어도와 민첩 내성 +2'], ['3/4', '방어도와 민첩 내성 +5'], ['완전', '직접 대상으로 삼을 수 없음']] }],
-      ['기회공격', '보이는 적이 내 간격을 벗어나면 반응행동으로 근접 공격 1번. 이탈 행동으로 막을 수 있음.'],
-      ['원거리 공격의 불리', '기본 사거리를 넘거나, 나를 볼 수 있는 적이 5피트 안에 있으면 불리.'],
-      ['붙잡기 / 밀치기', '맨손 공격 대신 사용. 대상은 근력이나 민첩 내성을 굴림. DC는 8 + 근력 수정치 + 숙련 보너스. 나보다 한 단계 큰 상대까지 가능.', '그래플'],
-      ['이동과 험지', '험지에서는 1피트마다 1피트를 더 씀. 넘어지는 데는 이동이 들지 않고, 일어나려면 이동 속도의 절반이 듦.'],
-      ['저항과 취약', '더하고 빼는 계산을 먼저 한 뒤, 저항이면 절반(내림), 취약이면 두 배. 같은 저항은 겹치지 않음.'],
-      ['물속 전투', '수영 속도가 없으면 관통 무기가 아닌 근접 공격은 불리. 원거리 공격은 기본 사거리를 넘으면 빗나감. 화염 피해에 저항.'],
-      ['기절시키기', '근접 공격으로 HP를 0으로 만들 때 1로 남기고 무의식으로 만들 수 있음. 짧은 휴식이 끝나거나, 회복되거나, DC 10 의학 판정으로 깨어남.', '생포'],
-    ] },
-    { id: 'life', name: 'HP와 죽음', items: [
-      ['HP 0이 되면', '몬스터는 보통 죽음. 캐릭터는 무의식이 되어 죽음 내성을 굴림. 남은 피해가 최대 HP 이상이면 즉사.'],
-      ['죽음 내성', '차례가 시작될 때 d20. 10 이상이면 성공, 아니면 실패. 성공 3번이면 안정, 실패 3번이면 죽음. 자연 20은 HP 1로 일어나고, 자연 1은 실패 2번.', '데스 세이빙'],
-      ['HP 0에서 피해를 받으면', '실패 1번이 더해짐. 치명타였다면 2번. 그 피해가 최대 HP 이상이면 죽음.'],
-      ['안정시키기', '돕기 행동으로 DC 10 의학 판정. 안정되면 죽음 내성을 굴리지 않지만 의식은 없음. 1d4시간 뒤 HP 1을 회복.'],
-      ['임시 HP', '피해를 먼저 받아 주는 여분. 겹치지 않으므로 기존 것과 새것 중 하나를 고름. 긴 휴식 뒤 사라짐. 회복 효과로 늘지 않음.'],
-      ['피투성이', 'HP가 최대의 절반 이하인 상태.', '블러디드'],
-      ['짧은 휴식', '1시간. HP 1 이상이어야 함. 히트 다이스를 원하는 만큼 굴려, 하나마다 건강 수정치를 더해 회복(최소 1).'],
-      ['긴 휴식', '8시간(잠 6시간 이상). HP와 히트 다이스, 주문 슬롯을 모두 회복하고 소진이 1단계 줄어듦. 다음 긴 휴식까지 16시간이 필요함.'],
-    ] },
-    { id: 'conditions', name: '상태 이상', items: [...CONDITIONS.map(([name, english, text]) => [name, text, english]),
-      ['소진', '단계가 쌓임. 단계마다 d20 판정 -2, 이동 속도 -5피트. 6단계면 죽음. 긴 휴식마다 1단계 회복.', 'exhaustion 탈진']] },
-    { id: 'magic', name: '주문', items: [
-      ['주문 DC와 명중', '내성 DC는 8 + 숙련 보너스 + 주문시전 능력 수정치. 주문 명중은 숙련 보너스 + 주문시전 능력 수정치.'],
-      ['주문 슬롯', '주문 레벨 이상의 슬롯을 씀. 소마법은 슬롯이 필요 없음. 한 차례에 슬롯을 쓰는 주문은 하나만 시전할 수 있음.'],
-      ['집중', '집중 주문은 한 번에 하나만. 행동불능이 되거나 죽으면 끊김. 피해를 받으면 건강 내성: DC는 10과 피해의 절반 중 높은 값(최대 30).', '컨센트레이션'],
-      ['의식 시전', '의식 표시가 있는 주문은 10분을 더 들이면 슬롯 없이 시전할 수 있음.'],
-      ['구성요소', '음성(V)은 말할 수 있어야 하고, 동작(S)은 빈손이 필요함. 물질(M)은 재료나 초점구가 필요하며, 가격이 적힌 재료는 실제로 있어야 함.'],
-    ] },
-    { id: 'explore', name: '탐험과 환경', items: [
-      ['여행 속도', { head: ['속도', '1시간', '하루', '효과'], rows: [['빠르게', '4마일', '30마일', '감지·생존·은신 불리'], ['보통', '3마일', '24마일', '은신 불리'], ['느리게', '2마일', '18마일', '감지·생존 유리']] }],
-      ['무리한 행군', '하루 8시간을 넘기면 1시간마다 건강 내성. DC는 10 + 초과 시간. 실패하면 소진 1단계.'],
-      ['시야와 빛', '어둑한 곳은 약간 가려짐: 시각 감지 판정에 불리. 어둠이나 짙은 안개는 크게 가려짐: 보려고 하면 장님처럼 취급.'],
-      ['낙하', '10피트마다 1d6 타격 피해(최대 20d6)를 받고 넘어짐. 물에 떨어지면 DC 15 운동이나 곡예로 절반.', '추락'],
-      ['멀리뛰기 / 높이뛰기', '10피트 도움닫기를 하면 멀리뛰기는 근력 점수만큼, 높이뛰기는 3 + 근력 수정치 피트. 제자리에서는 절반.', '점프'],
-      ['숨 참기', '1 + 건강 수정치 분(최소 30초). 그 뒤에는 자기 차례가 끝날 때마다 소진 1단계.', '질식'],
-      ['불이 붙음', '자기 차례가 시작될 때 1d4 화염 피해. 행동으로 바닥을 굴러 끔.', '화상'],
-    ] },
-    { id: 'judge', part: 'keeper', name: '판정 맡기기', items: [
-      ['판정을 요구할 때', '성공과 실패가 모두 이야기를 바꿀 때만 굴림. 누구나 할 수 있거나 절대 불가능한 일은 굴리지 않고 결정함.'],
-      ['난이도(DC) 정하기', { head: ['난이도', 'DC'], rows: [['아주 쉬움', 5], ['쉬움', 10], ['보통', 15], ['어려움', 20], ['아주 어려움', 25], ['거의 불가능', 30]] }],
-      ['숨은 정보 판정', '굴림 자체가 단서가 되면 상시 감지나 비밀 굴림을 씀. 진행 화면의 "비밀 단체 판정"으로 모두의 결과를 한 번에 볼 수 있음.'],
-      ['유리와 불리 주기', '상황이 도우면 유리, 방해하면 불리를 줌. DC를 계속 바꾸는 것보다 빠르고, 여러 이유가 겹쳐도 한 번만 적용됨.'],
-    ] },
-    { id: 'people', part: 'keeper', name: '등장인물과 대화', items: [
-      ['인물의 태도', { head: ['태도', '영향 판정', '모습'], rows: [['우호', '유리', '돕고 싶어 함'], ['무관심', '변화 없음', '기본값, 자기 일이 먼저임'], ['적대', '불리', '방해하려 함']] }, 'NPC 우호 적대 attitude'],
-      ['부탁을 들어줄지 정하기', '바라는 일이면 굴리지 않고 들어줌. 성향이나 이익에 어긋나면 굴리지 않고 거절함. 망설일 때만 판정하며 DC는 15와 상대의 지능 점수 중 높은 값.', '영향 설득 influence'],
-      ['태도가 바뀌는 때', '플레이어가 인물의 목적이나 약점을 알아내 건드리면 태도를 바꿀 수 있음. "인물" 화면에서 바로 고침.', 'NPC'],
-    ] },
-    { id: 'split', part: 'keeper', name: '개인·단체 진행 요령', items: [
-      ['언제 나눌지', '비밀이 걸린 장면, 파티가 갈라진 장면, 한 사람의 과거나 꿈은 따로 나눔. 모두가 알아도 되는 일은 전체 이야기에 둠. 공식 룰이 아닌 진행 요령임.', '파티 분할 솔로'],
-      ['갈라진 파티 돌보기', '한쪽이 오래 기다리지 않게 짧게 번갈아 진행하고, 긴장되는 순간에 화면을 넘김. 전투가 나면 되도록 모두 다시 모음. 진행 요령임.', '파티 분할'],
-      ['장면을 합칠 때', '장면을 끝낸 뒤 전체 이야기에 알려진 사실만 지문으로 정리함. 비밀은 당사자가 직접 말할지 정하게 둠. 진행 요령임.'],
-    ] },
-    { id: 'encounter', part: 'keeper', name: '전투 준비', items: [
-      ['전투 난이도 예산', { head: ['레벨', '낮음', '보통', '높음'], rows: BUDGET.map((row, index) => [index + 1, ...row.map(value => value.toLocaleString('ko-KR'))]) }, '경험치 XP 인카운터'],
-      ['예산 쓰는 법', '캐릭터마다 레벨에 맞는 값을 더한 것이 파티 예산. 몬스터 경험치의 합이 예산을 넘지 않게 고름. 캐릭터 한 명당 몬스터가 둘을 넘으면 약한 몬스터를 섞음.'],
-    ] },
-    { id: 'danger', part: 'keeper', name: '함정과 위험', items: [
-      ['함정 피해와 DC', { head: ['파티 레벨', '가벼움', '치명적', 'DC'], rows: [['1~4', '1d10', '2d10', '10~13'], ['5~10', '2d10', '4d10', '12~15'], ['11~16', '4d10', '10d10', '14~17'], ['17~20', '10d10', '18d10', '16~19']] }],
-      ['공포와 정신 충격', { head: ['상황', '지혜 내성 DC', '정신 피해'], rows: [['섬뜩한 환영, 환각', 10, '1d6'], ['최악의 공포, 악마 우상', 15, '3d6'], ['심연의 문, 이계의 광경', 20, '9d6']] }],
-      ['추위와 더위', '혹한은 1시간마다 DC 10 건강 내성. 마실 물 없는 폭염은 DC 5에서 시작해 1시간마다 1씩 오름. 실패하면 소진 1단계.'],
-      ['미끄러운 얼음', 'DC 10 민첩 내성에 실패하면 넘어짐.'],
-      ['굶주림과 갈증', '필요한 물의 절반도 못 마시면 하루 끝에 소진 1단계. 음식이 절반도 안 되면 DC 10 건강 내성에 실패할 때 소진 1단계.'],
-    ] },
-  ];
   const CREDIT = 'This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.';
+  const PARTS = [['player', '플레이어'], ['keeper', '키퍼'], ['monster', '몬스터']];
+  // 목차의 묶음: 어느 탭에 나오는지와 이름
+  const GROUPS = [
+    { id: 'play', part: 'player', name: '게임 진행' }, { id: 'create', part: 'player', name: '캐릭터 만들기' }, { id: 'classes', part: 'player', name: '캐릭터 클래스' }, { id: 'origins', part: 'player', name: '배경과 종족' }, { id: 'feats', part: 'player', name: '재주' },
+    { id: 'gear', part: 'player', name: '장비' }, { id: 'spells', part: 'player', name: '주문' }, { id: 'glossary', part: 'player', name: '룰 용어집' }, { id: 'run', part: 'keeper', name: '진행과 준비' }, { id: 'magicItems', part: 'keeper', name: '마법 물품' }, { id: 'monsters', part: 'monster', name: '몬스터 능력치표' },
+  ];
+  const DATA_FILES = ['rules-play', 'rules-character', 'spells', 'magic-items', 'stat-blocks'].map(name => `js/data/${name}.js`);
+  const RESULT_PAGE = 30, SEARCH_DELAY_MS = 150, WIDE_COLUMNS = 5;
+  const CLASS_NAMES = ['바드', '클레릭', '드루이드', '팔라딘', '레인저', '소서러', '워록', '위저드'], RARITIES = ['일반', '고급', '희귀', '매우 희귀', '전설', '아티팩트', '종류마다 다름'], FRACTIONS = { 0.125: '1/8', 0.25: '1/4', 0.5: '1/2' };
+  const CHALLENGE_BANDS = [[0, 0.5, '도전 지수 0~1/2'], [1, 2, '도전 지수 1~2'], [3, 4, '도전 지수 3~4'], [5, 8, '도전 지수 5~8'], [9, 12, '도전 지수 9~12'], [13, 30, '도전 지수 13 이상']];
+  let chapters = null;
 
-  // 룰북 화면을 만든다. share를 주면 항목마다 채팅에 올리는 버튼이 붙는다
-  function render(box, share) {
-    const { make, segments } = TRPG.util, plain = value => typeof value === 'string' ? value : [value.head, ...value.rows].map(row => row.join(' / ')).join('\n');
-    const table = ({ head, rows }) => make('table', {}, make('thead', {}, make('tr', {}, ...head.map(text => make('th', { textContent: text })))), make('tbody', {}, ...rows.map(row => make('tr', {}, ...row.map(text => make('td', { textContent: text }))))));
-    const chapters = CHAPTERS.map(chapter => {
-      const items = chapter.items.map(([title, body, words = '']) => { const node = make('article', {}, make('h3', { textContent: title }), typeof body === 'string' ? make('p', { textContent: body }) : table(body), share && make('button', { type: 'button', className: 'plain share', textContent: '채팅에 올리기', onclick: () => share(`[룰] ${title}\n${plain(body)}`) })); node.dataset.search = `${title} ${plain(body)} ${words}`.toLowerCase(); return node; });
-      return make('section', { id: 'rule-' + chapter.id, dataset: { part: chapter.part || 'player' } }, make('h2', { textContent: chapter.name }, chapter.part === 'keeper' && make('small', { textContent: '키퍼' })), make('div', { className: 'ruleItems' }, ...items));
-    });
-    const empty = make('p', { textContent: '찾는 룰이 없습니다. 다른 낱말로 찾아 보세요.', hidden: true });
-    const search = make('input', { type: 'search', placeholder: '두 파트에서 모두 찾기 (예: 집중, 엄폐, 낙하)', ariaLabel: '룰 찾기', oninput: refresh }), parts = make('div', { className: 'segments', role: 'group', ariaLabel: '룰 파트' });
-    // 찾는 말이 없으면 고른 파트만, 있으면 두 파트에서 맞는 항목을 보여 준다
-    function refresh() {
-      const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean); let found = 0;
-      for (const chapter of chapters) { let shown = 0; for (const item of chapter.querySelectorAll('article')) { item.hidden = !words.every(word => item.dataset.search.includes(word)); shown += !item.hidden; } chapter.hidden = !shown || (!words.length && chapter.dataset.part !== parts.dataset.value); found += shown; }
-      for (const link of links.children) link.hidden = link.dataset.part !== parts.dataset.value;
-      empty.hidden = found > 0;
+  // ---------- 자료를 장으로 바꾸기 ----------
+  // 항목은 [제목, 내용, 검색어, { tags, open }]. 내용은 글, 표 { head, rows }, 작은 글 { note }, 능력치표 { block }이나 그 배열이다
+  const spellChapters = () => Array.from({ length: 10 }, (_, level) => ({ id: 'spell-' + level, group: 'spells', name: level ? `${level}레벨 주문` : '소마법', filter: { name: '클래스', options: CLASS_NAMES }, items: TRPG.spells.filter(spell => spell.level === level).sort(byName).map(spell => [spell.name,
+    [{ note: `${spell.english} · ${spell.school} · ${spell.classes.join(', ')}` }, { note: `시전 ${spell.time} · 사거리 ${spell.range} · 구성요소 ${spell.components} · 지속 ${spell.duration}` }, spell.text, spell.upgrade && `높은 레벨: ${spell.upgrade}`], `${level ? level + '레벨 주문' : '소마법 cantrip'}`, { tags: spell.classes }]) }));
+  const magicItemChapters = () => [...new Set(TRPG.magicItems.map(item => item.kind))].map((kind, index) => ({ id: 'magic-item-' + index, group: 'magicItems', name: kind, filter: { name: '등급', options: RARITIES }, items: TRPG.magicItems.filter(item => item.kind === kind).sort(byName).map(item => [item.name,
+    [{ note: [item.english, item.rarity, item.attunement].filter(Boolean).join(' · ') }, item.text], '마법 물품', { tags: item.rarity.split(' / ') }]) }));
+  const monsterChapters = () => CHALLENGE_BANDS.map(([low, high, name], index) => ({ id: 'monster-' + index, group: 'monsters', name, items: TRPG.monsters.filter(({ challenge }) => challenge >= low && challenge <= high).sort((a, b) => a.challenge - b.challenge || byName(a, b)).map(monster => [monster.name,
+    [{ note: `${monster.english} · 도전 지수 ${FRACTIONS[monster.challenge] ?? monster.challenge} (경험치 ${monster.xp.toLocaleString('ko-KR')}) · 방어도 ${monster.ac} · HP ${monster.hp} · 우선권 ${TRPG.util.signed(monster.initiative)}` }, { block: monster.english }], '몬스터 ' + (TRPG.statBlocks[monster.english]?.type || '')]) }));
+  // 아이템 도감의 물품을 장비 장으로 보여 준다. 수치는 도감 한 곳에만 둔다
+  const gearChapters = () => [{ id: 'gear-terms', group: 'gear', name: '무기 속성과 숙달', items: Object.entries(TRPG.catalog.TERMS).map(([name, text]) => [name, text, 'property mastery']) },
+    ...Object.entries(TRPG.catalog.CATEGORIES).map(([category, name]) => { const list = TRPG.catalog.list.filter(item => item.category === category), groups = [...new Set(list.map(item => TRPG.catalog.GROUPS[item.group]))]; return { id: 'gear-' + category, group: 'gear', name, filter: groups.length > 1 && { name: '종류', options: groups }, items: list.map(item => [item.name,
+      [{ note: `${item.english} · ${TRPG.catalog.GROUPS[item.group]} · ${TRPG.util.money(item.price)}${item.weight ? ' · ' + TRPG.util.pounds(item.weight) : ''}` }, item.facts.map(([title, value]) => `${title} ${value}`).join(' · '), item.text], item.terms.join(' '), { tags: [TRPG.catalog.GROUPS[item.group]], open: item.id }]) }; })];
+  const byName = (a, b) => a.name.localeCompare(b.name, 'ko');
+
+  // 자료 파일을 한 번만 불러와 목차 순서대로 장을 만든다
+  async function load() {
+    if (chapters) return chapters;
+    await Promise.all(DATA_FILES.map(TRPG.util.loadScript));
+    const all = [...TRPG.playRules, ...TRPG.characterRules, ...gearChapters(), ...spellChapters(), ...magicItemChapters(), ...monsterChapters()];
+    for (const chapter of all) chapter.entries = chapter.items.map(([title, body, words = '', extra = {}]) => { const parts = [body].flat().filter(Boolean); return { chapter, title, parts, ...extra, name: title.toLowerCase(), search: `${title} ${plain(parts)} ${words} ${chapter.name}`.toLowerCase() }; });
+    chapters = GROUPS.flatMap(group => all.filter(chapter => chapter.group === group.id)); return chapters;
+  }
+  // 내용을 채팅과 검색에 쓰는 글로 바꾼다
+  const plain = parts => parts.map(part => typeof part === 'string' ? part : part.rows ? [part.head, ...part.rows].map(row => row.join(' / ')).join('\n') : part.note || '').filter(Boolean).join('\n');
+
+  // ---------- 화면 ----------
+  // 룰북 화면을 만든다. share는 채팅에 올리는 함수, openItem은 아이템 도감을 여는 함수이며 없으면 버튼도 없다
+  function render(box, { share = null, openItem = null } = {}) {
+    const { make, segments, report } = TRPG.util, button = (text, onclick, className = 'plain') => make('button', { type: 'button', textContent: text, onclick, className });
+    const parts = make('div', { className: 'segments', role: 'group', ariaLabel: '룰 나누기' }), toc = make('nav', { className: 'ruleToc', ariaLabel: '룰 목차' }), page = make('div', { className: 'ruleMain' }), body = make('div', { className: 'ruleBody' }, toc, page);
+    const search = make('input', { type: 'search', placeholder: '모든 룰에서 찾기 (예: 집중, 화염구, fireball, 고블린)', ariaLabel: '룰 찾기', maxLength: 60 }), tocToggle = button('목차', () => setToc(!body.classList.contains('tocOpen')), 'plain tocToggle');
+    let part = 'player', current = null, tag = 'all', shown = RESULT_PAGE, timer = null, opened = false;
+    const groupsOf = value => GROUPS.filter(group => group.part === value), inGroup = group => chapters.filter(chapter => chapter.group === group.id), groupOf = chapter => GROUPS.find(group => group.id === chapter.group);
+
+    // 좁은 화면에서 목차를 펴고 접는다
+    function setToc(open) { body.classList.toggle('tocOpen', open); tocToggle.setAttribute('aria-expanded', open); }
+    function table({ head, rows }) { return make('div', { className: 'ruleTable' }, make('table', {}, make('thead', {}, make('tr', {}, ...head.map(text => make('th', { textContent: text })))), make('tbody', {}, ...rows.map(row => make('tr', {}, ...row.map(text => make('td', { textContent: text }))))))); }
+    // 능력치표는 펼칠 때 그린다
+    function blockView(english) {
+      const view = make('details', { className: 'ruleBlock' }, make('summary', { textContent: '능력치표 보기' }));
+      view.addEventListener('toggle', () => { const data = TRPG.statBlock.find(english); if (view.open && view.children.length === 1 && data) view.append(TRPG.statBlock.render(data)); }); return view;
     }
-    const links = make('nav', { className: 'ruleNav', ariaLabel: '룰 목차' }, ...CHAPTERS.map(chapter => make('button', { type: 'button', className: 'plain', textContent: chapter.name, dataset: { part: chapter.part || 'player' }, onclick: () => { search.value = ''; refresh(); box.querySelector('#rule-' + chapter.id).scrollIntoView({ block: 'start' }); } })));
-    // 플레이어 파트나 키퍼 파트로 바꾼다
-    function show(part) { segments(parts, [['player', '플레이어 파트'], ['keeper', '키퍼 파트']], part, () => { search.value = ''; refresh(); }); refresh(); }
-    box.replaceChildren(make('div', { className: 'ruleTop' }, parts, search, links), empty, ...chapters, make('footer', {}, make('p', { textContent: '한국어 요약과 용어는 비공식 번역입니다. 세부 예외는 공식 룰을 확인해 주세요.' }), make('p', { textContent: CREDIT, lang: 'en' })));
-    show('player'); return { show };
+    const partView = value => typeof value === 'string' ? make('p', { textContent: value }) : value.rows ? table(value) : value.block ? blockView(value.block) : make('p', { className: 'ruleNote', textContent: value.note });
+    // 항목 하나를 만든다. 찾기 결과에는 어느 장인지 함께 보여 준다
+    function article(entry, withChapter = false) {
+      const wide = entry.parts.some(value => value.rows && value.head.length >= WIDE_COLUMNS);
+      return make('article', { className: wide ? 'wideRule' : '' }, withChapter && button(`${groupOf(entry.chapter).name} / ${entry.chapter.name}`, () => openChapter(entry.chapter), 'rulePath'), make('h3', { textContent: entry.title }), ...entry.parts.map(partView),
+        (share || (openItem && entry.open)) && make('div', { className: 'ruleTools' }, share && button('채팅에 올리기', () => share(`[룰] ${entry.title}\n${plain(entry.parts)}`), 'plain share'), openItem && entry.open && button('도감에서 보기', () => openItem(entry.open), 'plain share')));
+    }
+    // 장을 열고 맨 위로 옮긴다
+    function openChapter(chapter) { current = chapter; part = groupOf(chapter).part; tag = 'all'; search.value = ''; paint(); setToc(false); body.scrollIntoView({ block: 'start' }); }
+    function paintToc() {
+      const link = chapter => { const node = button(chapter.name, () => openChapter(chapter), 'tocLink'); if (chapter === current) node.setAttribute('aria-current', 'page'); return node; };
+      toc.replaceChildren(...groupsOf(part).map(group => { const list = inGroup(group); return make('details', { open: list.includes(current) || groupsOf(part).length === 1 }, make('summary', { textContent: group.name }), ...list.map(link)); }));
+    }
+    // 고른 장을 보여 준다. 앞뒤 장으로 넘길 수 있다
+    function paintChapter() {
+      const list = groupsOf(part).flatMap(inGroup), index = list.indexOf(current), { filter } = current, entries = current.entries.filter(entry => tag === 'all' || entry.tags?.includes(tag));
+      const chip = (value, label) => { const node = button(label, () => { tag = value; paintChapter(); }, 'chipPick'); node.setAttribute('aria-pressed', value === tag); return node; }, step = (chapter, text) => chapter && button(text + chapter.name, () => openChapter(chapter));
+      page.replaceChildren(make('p', { className: 'rulePathNow', textContent: groupOf(current).name }), make('h2', { textContent: current.name }), filter ? make('div', { className: 'chips', role: 'group', ariaLabel: filter.name + ' 고르기' }, chip('all', '전체'), ...filter.options.filter(value => current.entries.some(entry => entry.tags?.includes(value))).map(value => chip(value, value))) : '',
+        entries.length > 12 ? make('p', { className: 'cap', textContent: `${entries.length}개` }) : '', make('div', { className: 'ruleItems' }, ...entries.map(entry => article(entry))), make('div', { className: 'ruleSteps' }, step(list[index - 1], '이전: '), step(list[index + 1], '다음: ')));
+    }
+    // 찾는 말이 제목에 있는 항목을 먼저 보여 준다. 탭과 상관없이 모든 장에서 찾는다
+    function paintResults(words) {
+      const found = chapters.flatMap(chapter => chapter.entries).filter(entry => words.every(word => entry.search.includes(word))), phrase = words.join(' '), rank = entry => entry.name === phrase ? 0 : words.every(word => entry.name.includes(word)) ? 1 : 2; found.sort((a, b) => rank(a) - rank(b));
+      page.replaceChildren(make('h2', { textContent: found.length ? `찾은 룰 ${found.length}개` : '찾는 룰이 없습니다' }), found.length ? '' : make('p', { textContent: '다른 낱말이나 영어 이름으로 찾아 보세요.' }), make('div', { className: 'ruleItems' }, ...found.slice(0, shown).map(entry => article(entry, true))), found.length > shown ? button('더 보기', () => { shown += RESULT_PAGE; paintResults(words); }) : '');
+    }
+    function paint() {
+      segments(parts, PARTS, part, value => { part = value; current = groupsOf(value).flatMap(inGroup)[0]; tag = 'all'; search.value = ''; paint(); });
+      if (!chapters) return;
+      current ??= groupsOf(part).flatMap(inGroup)[0]; paintToc(); const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean); if (words.length) paintResults(words); else paintChapter();
+    }
+    search.oninput = () => { clearTimeout(timer); timer = setTimeout(() => { shown = RESULT_PAGE; setToc(false); paint(); }, SEARCH_DELAY_MS); };
+    // 룰 화면이 보일 때 부른다. 처음이면 자료를 불러온다
+    async function open() {
+      if (opened) return; opened = true; page.replaceChildren(make('p', { textContent: '룰을 불러오는 중입니다.' }));
+      try { await load(); paint(); } catch (error) { opened = false; page.replaceChildren(make('p', { textContent: '룰을 불러오지 못했습니다.' }), button('다시 시도', open)); report('Rulebook', error); }
+    }
+    // 역할에 맞는 탭을 고른다
+    function show(value) { part = value; current = null; tag = 'all'; search.value = ''; paint(); }
+    setToc(false); box.replaceChildren(make('div', { className: 'ruleTop' }, parts, make('div', { className: 'ruleFind' }, tocToggle, search)), body, make('footer', {}, make('p', { textContent: '한국어 요약과 용어는 비공식 번역입니다. 세부 예외는 공식 룰을 확인해 주세요.' }), make('p', { textContent: CREDIT, lang: 'en' })));
+    show('player'); return { show, open };
   }
 
   return { CONDITIONS, BUDGET, render };

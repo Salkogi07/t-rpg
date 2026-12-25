@@ -3,7 +3,7 @@
 TRPG.app = (() => {
   const { byId, make, report, remember } = TRPG.util;
   const { store, api } = TRPG, { state } = store;
-  const DOCK_NAMES = { dice: '주사위', sheet: '캐릭터 시트', keeper: '키퍼 진행', rules: '기본 룰', npcs: '등장인물', shop: '상점과 아이템', maps: '지도' }, MORE_DOCKS = ['npcs', 'maps', 'rules'], NARROW = matchMedia('(max-width:900px)'), FRESH_ROLL_MS = 20000, RETRY_MS = 5000, REVISION_DELAY_MS = 150;
+  const DOCK_NAMES = { dice: '주사위', sheet: '캐릭터 시트', keeper: '키퍼 진행', rules: '룰과 자료', npcs: '등장인물', shop: '상점과 아이템', maps: '지도' }, MORE_DOCKS = ['npcs', 'maps', 'rules'], NARROW = matchMedia('(max-width:900px)'), FRESH_ROLL_MS = 20000, RETRY_MS = 5000, REVISION_DELAY_MS = 150;
   const ROLE_VIEWS = { admin: ['키퍼 화면', 'keeper'], player: ['플레이어 화면', 'sheet'], viewer: ['열람 화면', 'dice'] };
   let rulesView = null, paintedRole, stopLive = null, ready = false, session = 0;
 
@@ -62,6 +62,7 @@ TRPG.app = (() => {
     if (dock === 'npcs') TRPG.npcs.paint();
     if (dock === 'shop') TRPG.shop.paint();
     if (dock === 'maps') TRPG.maps.paint();
+    if (dock === 'rules') rulesView.open();
     byId('openMore').setAttribute('aria-pressed', MORE_DOCKS.includes(dock)); byId('openMore').textContent = MORE_DOCKS.includes(dock) ? DOCK_NAMES[dock] : '더보기';
     document.querySelectorAll('[data-dock-toggle]').forEach(button => button.setAttribute('aria-pressed', button.dataset.dockToggle === dock));
     document.querySelectorAll('[data-go]').forEach(button => button.setAttribute('aria-pressed', button.dataset.go === (dock || '')));
@@ -194,7 +195,7 @@ TRPG.app = (() => {
   // 화면을 준비하고 연결을 시작한다
   function start() {
     document.body.classList.toggle('dockWide', remember.get('dockWide', false));
-    TRPG.sheet.build(); TRPG.diceTray.build(); TRPG.chat.build(); TRPG.keeper.build(); TRPG.scenes.build(); TRPG.npcs.build(); TRPG.shop.build(); TRPG.maps.build(); rulesView = TRPG.rulebook.render(byId('rulesView'), text => TRPG.chat.share(text));
+    TRPG.sheet.build(); TRPG.diceTray.build(); TRPG.chat.build(); TRPG.keeper.build(); TRPG.scenes.build(); TRPG.npcs.build(); TRPG.shop.build(); TRPG.maps.build(); rulesView = TRPG.rulebook.render(byId('rulesView'), { share: TRPG.chat.share, openItem: TRPG.shop.showItem });
     const problem = api.configProblem();
     if (problem) {
       showStatus('설정 필요'); byId('openAccount').hidden = byId('openHelp').hidden = byId('bottomNav').hidden = byId('sidebar').hidden = true;
