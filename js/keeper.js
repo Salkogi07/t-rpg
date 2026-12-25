@@ -2,11 +2,12 @@
 // 키퍼 전용 진행 화면: 파티 현황과 상태, 전투와 몬스터 도감, 단체 판정, 즉석 피해, 비공개 메모
 TRPG.keeper = (() => {
   const { byId, make, fillSelect, segments, remember, report, toast, signed, hpMeter, lookBadge } = TRPG.util;
-  const { store, api, rules, rulebook, monsters, combatLog } = TRPG;
+  const { store, api, rules, rulebook, monsters, combatLog, statBlock } = TRPG;
   const NOTE_DELAY_MS = 900, NAME_LIMIT = 60, HP_VIEWS = [['exact', '숫자로 공개'], ['look', '겉모습만'], ['none', '숨김']], MONSTER_LIMIT = 8, FALL_LIMIT_FT = 200;
   // 함정 피해: [레벨대 이름, 가벼움, 치명적, 가벼움 DC, 치명적 DC]
   const TRAPS = [['1~4레벨', '1d10', '2d10', 10, 13], ['5~10레벨', '2d10', '4d10', 12, 15], ['11~16레벨', '4d10', '10d10', 14, 17], ['17~20레벨', '10d10', '18d10', 16, 19]];
   let combat = { active: false, round: 1, turnId: null, entries: [] }, loaded = false, noteTimer = 0, noteDirty = false, saving = Promise.resolve();
+  const emptyCombat = () => ({ active: false, round: 1, turnId: null, entries: [] }), openBlocks = new Set();
   const characterOf = entry => entry.characterId ? store.state.characters.get(entry.characterId) : null;
   const nameOf = entry => entry.characterId ? store.characterName(entry.characterId) : entry.name;
 
@@ -23,8 +24,8 @@ TRPG.keeper = (() => {
     byId('keeperView').append(
       make('div', { id: 'keeperTabs', className: 'segments', role: 'group', ariaLabel: '진행 화면 나누기' }),
       section('party', make('div', { className: 'bar' }, make('h2', { textContent: '파티 현황' }), make('div', { className: 'actions' }, make('button', { type: 'button', className: 'plain', textContent: '짧은 휴식', onclick: shortRest }), make('button', { type: 'button', className: 'plain', textContent: '긴 휴식', onclick: longRest }), make('button', { type: 'button', className: 'plain', id: 'addHero', textContent: '플레이어 캐릭터 추가', onclick: event => TRPG.app.addCharacter(event) }))), make('div', { id: 'partyBoard' })),
-      section('combat', make('div', { className: 'bar' }, make('h2', { textContent: '전투' }), make('div', { className: 'actions', id: 'combatActions' })), make('label', { className: 'tick' }, make('input', { type: 'checkbox', id: 'combatLogOn', checked: combatLog.isOn(), onchange: event => combatLog.setOn(event.target.checked) }), make('span', { textContent: '진행 상황을 채팅에 자동으로 올리기 (숨긴 적은 나오지 않음)' })), make('label', { className: 'hpViewAll' }, make('span', { textContent: '적과 NPC의 HP 공개' }), make('select', { id: 'hpViewAll', onchange: event => { combat.hpView = event.target.value; event.target.blur(); saveCombat(); } })), make('p', { id: 'difficulty' }), make('div', { id: 'combatList' }),
-        make('h3', { textContent: '몬스터 도감에서 추가' }), make('div', { className: 'finder' }, make('input', { type: 'search', id: 'monsterSearch', placeholder: '이름으로 찾기 (예: 고블린, 늑대)', ariaLabel: '몬스터 찾기', oninput: paintMonsters }), make('label', { className: 'tick' }, make('input', { type: 'checkbox', id: 'monsterHidden' }), make('span', { textContent: '숨겨서 추가' }))), make('div', { id: 'monsterList' }),
+      section('combat', make('div', { className: 'bar' }, make('h2', { textContent: '전투' }), make('div', { className: 'actions', id: 'combatActions' })), make('label', { className: 'tick' }, make('input', { type: 'checkbox', id: 'combatLogOn', checked: combatLog.isOn(), onchange: event => combatLog.setOn(event.target.checked) }), make('span', { textContent: '진행 상황을 채팅에 자동으로 올리기 (숨긴 적은 나오지 않음)' })), make('label', { className: 'hpViewAll' }, make('span', { textContent: '적과 NPC의 HP 공개' }), make('select', { id: 'hpViewAll', onchange: event => { combat.hpView = event.target.value; event.target.blur(); saveCombat(); } })), make('p', { id: 'difficulty' }), make('div', { id: 'joinRequests' }), make('p', { className: 'cap', id: 'combatPlace' }), make('div', { id: 'combatList' }), make('div', { id: 'combatStart', className: 'actions' }),
+        make('h3', { id: 'monsterTitle', textContent: '몬스터 도감에서 추가' }), make('div', { className: 'finder' }, make('input', { type: 'search', id: 'monsterSearch', placeholder: '이름으로 찾기 (예: 고블린, 늑대)', ariaLabel: '몬스터 찾기', oninput: paintMonsters }), make('label', { className: 'tick' }, make('input', { type: 'checkbox', id: 'monsterHidden' }), make('span', { textContent: '숨겨서 추가' }))), make('div', { id: 'monsterList' }),
         make('details', {}, make('summary', { textContent: '직접 적어서 추가' }), foeForm)),
       section('scenes', make('div', { id: 'sceneBoard' })),
       section('tools', make('h2', { textContent: '진행 도구' }), make('p', { className: 'cap', id: 'postPlace' }),
@@ -50,13 +51,13 @@ TRPG.keeper = (() => {
     if (!store.isAdmin()) { loaded = false; return; }
     try {
       const room = await api.loadKeeperRoom();
-      combat = { active: false, round: 1, turnId: null, entries: [], ...room.combat };
+      combat = { ...emptyCombat(), ...room.combat }; statBlock.load().then(paint).catch(error => report('Keeper', error));
       if (!noteDirty) byId('keeperNotes').value = room.notes;
       byId('keeperNotes').disabled = false; loaded = true; paint();
     } catch (error) { report('Keeper', error); }
   }
   // 로그아웃하면 비공개 자료를 화면에서 지운다
-  function reset() { clearTimeout(noteTimer); loaded = noteDirty = false; combat = { active: false, round: 1, turnId: null, entries: [] }; byId('keeperNotes').value = ''; byId('keeperNotes').disabled = true; byId('combatList').replaceChildren(); byId('partyBoard').replaceChildren(); byId('groupResult').replaceChildren(); byId('difficulty').hidden = true; }
+  function reset() { clearTimeout(noteTimer); loaded = noteDirty = false; combat = emptyCombat(); openBlocks.clear(); byId('joinRequests').replaceChildren(); byId('keeperNotes').value = ''; byId('keeperNotes').disabled = true; byId('combatList').replaceChildren(); byId('partyBoard').replaceChildren(); byId('groupResult').replaceChildren(); byId('difficulty').hidden = true; }
   // 메모를 저장한다
   async function saveNotes() {
     clearTimeout(noteTimer); if (!noteDirty || !loaded) return;
@@ -153,36 +154,62 @@ TRPG.keeper = (() => {
     state.entries.forEach(entry => { entry.name = nameOf(entry); const character = characterOf(entry); if (character?.is_hidden) entry.hidden = true; if (character && store.isNpc(character.id)) Object.assign(entry, { hp: character.data.hp, hpMax: character.data.hpMax }); });
     saving = saving.then(() => api.saveCombat(state)).catch(error => { report('Keeper', error); });
   }
-  const order = () => combat.entries.sort((a, b) => b.initiative - a.initiative);
+  // 우선권이 높은 순서로 놓는다. 같으면 지금 순서를 유지한다
+  const order = () => combat.entries.sort((a, b) => (b.initiative ?? 0) - (a.initiative ?? 0));
+  // 이미 정한 순서를 흔들지 않고 우선권에 맞는 자리에 끼워 넣는다. 순서를 직접 정한 전투면 맨 뒤에 놓는다
+  function insertEntry(entry) { const index = combat.fixedOrder ? -1 : combat.entries.findIndex(item => (item.initiative ?? 0) < (entry.initiative ?? 0)); combat.entries.splice(index < 0 ? combat.entries.length : index, 0, entry); }
+  // 한 칸 위나 아래로 옮긴다. 현재 차례는 그대로 둔다
+  function shiftEntry(entry, step) { const index = combat.entries.indexOf(entry), target = index + step; if (target < 0 || target >= combat.entries.length) return; combat.entries.splice(index, 1); combat.entries.splice(target, 0, entry); saveCombat(); }
+  // HP가 0인 적과 NPC. 플레이어 캐릭터는 죽음 내성을 굴려야 하므로 넣지 않는다
+  function isFallen(entry) { const values = characterOf(entry)?.data ?? entry; return !(entry.characterId && !store.isNpc(entry.characterId)) && rules.vitality(values.hp, values.hpMax) === '쓰러짐'; }
+  const isHero = entry => !!entry.characterId && !store.isNpc(entry.characterId);
+  // 지금 보고 있는 이야기의 플레이어 캐릭터 중 전투 목록에 없는 사람
+  const absentHeroes = () => store.partyIn(combat.active ? combat.channelId ?? null : store.state.channelId).filter(({ id }) => !combat.entries.some(entry => entry.characterId === id));
+  // 이 참가자의 능력치표. 고친 표가 있으면 그것을, 없으면 도감의 표를 쓴다
+  const blockOf = entry => store.isNpc(entry.characterId) ? TRPG.npcs.blockOf(entry.characterId) : entry.block ?? statBlock.find(entry.monster);
+  const initiativeOf = id => rules.derive(store.state.characters.get(id).data).final.initiative ?? 0;
   // 전투 순서와 버튼을 그린다
   function paintCombat() {
     combat.entries = combat.entries.filter(entry => !entry.characterId || store.state.characters.has(entry.characterId));
     const button = (text, onclick, className = '') => make('button', { type: 'button', textContent: text, onclick, className });
-    byId('combatActions').replaceChildren(...(combat.active ? [make('b', { textContent: combat.round + '라운드' }), button('다음 차례', nextTurn, 'gold'), button('전투 끝내기', endCombat, 'plain danger')] : [button('우선권 굴리고 전투 시작', startCombat, 'gold')]));
+    byId('combatActions').replaceChildren(...(combat.active ? [make('b', { textContent: combat.round + '라운드' }), button('다음 차례', nextTurn, 'gold'), button('전투 끝내기', endCombat, 'plain danger')] : [button('파티 전원 넣기', addParty, 'plain')]), ...(absentHeroes().length ? [button('플레이어 넣기', openHeroPicker, 'plain')] : []), button('NPC 넣기', openNpcPicker, 'plain'), button('적 추가', () => { byId('monsterTitle').scrollIntoView({ block: 'start' }); byId('monsterSearch').focus({ preventScroll: true }); }, 'plain'));
+    byId('combatPlace').textContent = combat.active ? `진행 중인 곳: ${store.channelName(combat.channelId ?? null)}` : `준비 중 · 시작할 곳: ${store.channelName(store.state.channelId)} (시작하기 전까지 키퍼에게만 보입니다)`;
+    byId('combatStart').replaceChildren(...(combat.active || !combat.entries.length ? [] : [button('명단 비우기', clearList, 'plain danger'), button('지금 순서대로 시작', event => startCombat(event, true), 'plain'), button('우선권 순서로 시작', startCombat, 'gold')])); paintRequests();
     fillSelect(byId('hpViewAll'), HP_VIEWS, combat.hpView || 'look'); paintDifficulty();
     byId('combatList').replaceChildren(...(combat.entries.length ? combat.entries.map(entry => {
       const character = characterOf(entry), name = nameOf(entry), hidden = entry.hidden || character?.is_hidden, now = combat.active && combat.turnId === entry.id;
-      const initiative = make('input', { inputMode: 'numeric', maxLength: 3, value: entry.initiative ?? '', ariaLabel: name + ' 우선권', onchange: event => { entry.initiative = rules.toNumber(event.target.value) ?? 0; event.target.blur(); order(); saveCombat(); } });
+      const initiative = make('input', { inputMode: 'numeric', maxLength: 3, value: entry.initiative ?? '', ariaLabel: name + ' 우선권', onchange: event => { entry.initiative = rules.toNumber(event.target.value) ?? 0; event.target.blur(); if (combat.active) { combat.entries.splice(combat.entries.indexOf(entry), 1); insertEntry(entry); } saveCombat(); } });
+      if (!combat.active) { initiative.disabled = !entry.manual; initiative.placeholder = '굴림'; if (!entry.manual) initiative.value = ''; }
+      // 우선권을 굴릴지 직접 적을지 고른다. 시작하면 적은 값은 그대로 쓰인다
+      const mode = make('div', { className: 'segments initiativeMode', role: 'group', ariaLabel: name + ' 우선권 정하기' }); if (!combat.active) segments(mode, [['roll', '주사위로 굴림'], ['type', '숫자 입력']], entry.manual ? 'type' : 'roll', value => { entry.manual = value === 'type'; if (!entry.manual) entry.initiative = 0; saveCombat(); });
+      const block = blockOf(entry), details = !isHero(entry) && make('details', { open: openBlocks.has(entry.id) }, make('summary', { textContent: '능력치표 (기술, 행동)' }), statBlock.hasContent(block) ? statBlock.render(block, { onRoll: options => rollAs(entry, options), penalty: rules.penalty(character ? character.data : entry) }) : make('p', { textContent: '아직 적은 내용이 없습니다.' }), make('button', { type: 'button', className: 'plain', textContent: '기술, 행동 추가하고 고치기', onclick: () => editBlock(entry) })); if (details) details.ontoggle = () => { if (details.open) openBlocks.add(entry.id); else openBlocks.delete(entry.id); };
       // 이 참가자만 다르게 공개하고 싶을 때 쓰는 선택 칸
       const view = viewOf(entry) && !(character && !store.isNpc(character.id)) && make('select', { className: 'hpView', ariaLabel: name + ' HP 공개', title: 'HP 공개', onchange: event => { entry.hpView = event.target.value || undefined; event.target.blur(); saveCombat(); } });
       if (view) fillSelect(view, [['', 'HP 공개: 전체 설정'], ...HP_VIEWS.map(([key, text]) => [key, 'HP: ' + text])], entry.hpView || '');
-      return make('article', { className: 'combatRow' + (now ? ' now' : '') + (hidden ? ' hiddenNpc' : '') }, initiative, make('div', {}, make('b', { textContent: name }), make('small', { textContent: [now && '지금 차례', character ? '' : '적', !character && entry.hp === '0' && '쓰러짐', entry.ac && `방어도 ${entry.ac}`, character && character.data.ac && `방어도 ${character.data.ac}`, hidden && '숨김'].filter(Boolean).join(' · ') })),
+      return make('article', { className: 'combatRow' + (now ? ' now' : '') + (hidden ? ' hiddenNpc' : '') }, initiative, make('div', {}, make('b', { textContent: name }), make('small', { textContent: [now && '지금 차례', character ? '' : '적', isFallen(entry) && '쓰러짐 (차례를 건너뜀)', entry.ac && `방어도 ${entry.ac}`, character && character.data.ac && `방어도 ${character.data.ac}`, hidden && '숨김'].filter(Boolean).join(' · ') })),
         hpControl(character ? character.data : entry, name, (patch, change) => { if (character) patchHp(character.id, patch, change); else patchFoe(entry, patch, change); }, !character),
-        make('div', { className: 'actions' }, !character && button(entry.hidden ? '공개' : '숨기기', () => { entry.hidden = !entry.hidden; if (!entry.hidden) log(`${entry.name}: 모습을 드러냄`, combat.turnId === entry.id && turnLine()); saveCombat(); }, 'plain'), button('빼기', () => { const wasTurn = combat.turnId === entry.id; if (!isSecret(entry)) log(`${name}: 전투에서 빠짐`); const round = combat.round; if (wasTurn) moveTurn(); combat.entries = combat.entries.filter(item => item !== entry); if (wasTurn && combat.entries.length) log(round !== combat.round && `■ ${combat.round}라운드`, turnLine()); if (!combat.entries.length) { log('■ 전투 종료'); combat.active = false; } saveCombat(); }, 'plain')),
-        attackRow(entry, name), conditionRow(character ? character.data : entry, name, patch => { if (character) patchHp(character.id, patch); else patchFoe(entry, patch); }, view));
-    }) : [make('p', { textContent: '적을 추가하거나 바로 전투를 시작할 수 있습니다. 담당 플레이어가 있는 캐릭터는 자동으로 참가합니다.' })]));
+        make('div', { className: 'actions' }, button('위로', () => shiftEntry(entry, -1), 'plain'), button('아래로', () => shiftEntry(entry, 1), 'plain'), !character && button(entry.hidden ? '공개' : '숨기기', () => { entry.hidden = !entry.hidden; if (!entry.hidden) log(`${entry.name}: 모습을 드러냄`, combat.turnId === entry.id && turnLine()); saveCombat(); }, 'plain'), button('빼기', () => { const wasTurn = combat.turnId === entry.id; if (!isSecret(entry)) log(`${name}: 전투에서 빠짐`); const round = combat.round; if (wasTurn) moveTurn(); combat.entries = combat.entries.filter(item => item !== entry); if (wasTurn && combat.entries.length) log(round !== combat.round && `■ ${combat.round}라운드`, turnLine()); if (!combat.entries.length) { log('■ 전투 종료'); combat.active = false; } saveCombat(); }, 'plain')),
+        attackRow(entry, name), conditionRow(character ? character.data : entry, name, patch => { if (character) patchHp(character.id, patch); else patchFoe(entry, patch); }, view), !combat.active && mode, details);
+    }) : [make('p', { textContent: '싸울 사람을 미리 넣어 두세요. "파티 전원 넣기"로 한 번에 넣고, 순서와 우선권을 정한 뒤 시작합니다.' })]));
   }
   // 등장인물의 시트에 적힌 공격을 [이름, 명중, 피해] 목록으로 바꾼다
   const sheetAttacks = data => Array.from({ length: 6 }, (_, row) => ['name', 'attack', 'damage'].map(part => String(data[`weapon${row}${part}`] ?? '').trim())).filter(([title, hit, damage]) => title || hit || damage).map(([title, hit, damage]) => [title || '공격', rules.toNumber(hit) ?? 0, damage]);
+  // 적이나 NPC로 주사위를 굴린다. 숨긴 참가자의 굴림은 키퍼에게만 보인다
+  function rollAs(entry, options, named = true) { const npc = store.isNpc(entry.characterId) ? characterOf(entry) : null; TRPG.diceTray.roll({ ...options, label: named ? `${nameOf(entry)} ${options.label}` : options.label, characterId: npc?.id ?? null, secret: entry.hidden || !!npc?.is_hidden || byId('dice-secret').checked }); }
+  // 능력치표를 고친다. 적은 이 전투에만, NPC는 인물 정보에 저장된다
+  function editBlock(entry) {
+    const npcId = store.isNpc(entry.characterId) ? entry.characterId : null, start = blockOf(entry) || { actions: (entry.attacks || []).map(([name, hit, damage]) => ({ kind: 'action', name, hit, damage })) };
+    statBlock.openEditor(`${nameOf(entry)} 능력치표`, start, async block => { if (npcId) { await TRPG.npcs.saveBlock(npcId, block); paintCombat(); } else { entry.block = block; saveCombat(); } openBlocks.add(entry.id); paintCombat(); });
+  }
   // 몬스터와 등장인물의 공격 버튼을 만든다
   function attackRow(entry, name) {
-    const npc = store.isNpc(entry.characterId) ? characterOf(entry) : null, attacks = npc ? sheetAttacks(npc.data) : entry.attacks; if (!attacks?.length) return null;
-    const secret = () => entry.hidden || !!npc?.is_hidden || byId('dice-secret').checked, roll = options => TRPG.diceTray.roll({ ...options, characterId: npc?.id ?? null, secret: secret() });
+    const npc = store.isNpc(entry.characterId) ? characterOf(entry) : null, known = statBlock.attacksOf(blockOf(entry)), attacks = known.length ? known : npc ? sheetAttacks(npc.data) : entry.attacks; if (!attacks?.length) return null;
+    const roll = options => rollAs(entry, options, false);
     return make('div', { className: 'states attacks' }, ...attacks.flatMap(([title, bonus, damage]) => { const dice = TRPG.diceTray.find(damage); return [make('button', { type: 'button', className: 'plain', textContent: `${title} ${signed(bonus)}`, title: '명중 굴리기', onclick: () => roll({ sides: 20, modifier: bonus + rules.penalty(npc ? npc.data : entry), label: `${name} ${title} 명중` }) }), dice && make('button', { type: 'button', className: 'plain', textContent: `피해 ${damage}`, onclick: () => roll({ ...dice, label: `${name} ${title} 피해` }) })]; }));
   }
   // 파티 레벨과 적의 경험치로 전투 난이도를 보여 준다
   function paintDifficulty() {
-    const party = [...store.state.characters.values()].filter(character => character.owner_id), total = combat.entries.reduce((sum, entry) => sum + (entry.xp || 0), 0), box = byId('difficulty');
+    const joined = combat.entries.filter(isHero).map(characterOf).filter(character => character?.owner_id), party = joined.length ? joined : store.partyIn(store.state.channelId), total = combat.entries.reduce((sum, entry) => sum + (entry.xp || 0), 0), box = byId('difficulty');
     box.hidden = !party.length || !total; if (box.hidden) return;
     const budget = [0, 1, 2].map(kind => party.reduce((sum, character) => sum + rulebook.BUDGET[Math.max(1, Math.min(20, rules.toNumber(character.data.level) ?? 1)) - 1][kind], 0));
     const level = total > budget[2] ? '높음을 넘음 (매우 위험)' : total > budget[1] ? '높음' : total > budget[0] ? '보통' : '낮음', each = Math.floor(total / party.length);
@@ -202,7 +229,7 @@ TRPG.keeper = (() => {
       return make('article', { className: 'monster' }, make('div', {}, make('b', { textContent: monster.name }), make('small', { textContent: `${monster.english} · 도전 ${rating} · 경험치 ${monster.xp.toLocaleString('ko-KR')} · 방어도 ${monster.ac} · HP ${monster.hp} · 상시 감지 ${monster.passive}` })), count, make('button', { type: 'button', textContent: '추가', onclick: () => addMonsters(monster, count.value) }));
     })));
   }
-  function addMonsters({ name, hp, initiative, ac, xp, attacks }, count) { return pushFoes({ name, count, hp: String(hp), bonus: initiative, hidden: byId('monsterHidden').checked, extra: { ac, xp, attacks } }); }
+  function addMonsters({ name, english, hp, initiative, ac, xp, attacks }, count) { return pushFoes({ name, count, hp: String(hp), bonus: initiative, hidden: byId('monsterHidden').checked, extra: { ac, xp, attacks, monster: english } }); }
 
   // 적을 추가한다. 전투 중이면 우선권도 바로 굴린다
   async function addFoe(event) {
@@ -219,29 +246,71 @@ TRPG.keeper = (() => {
     if (combat.entries.length + amount > 50) { toast('전투에는 50명까지 넣을 수 있습니다'); return false; }
     try {
       const rolls = combat.active ? await api.rollInitiatives(amount) : Array(amount).fill(0);
-      const added = rolls.map((roll, index) => ({ id: crypto.randomUUID(), name: amount + same > 1 ? `${name} ${same + index + 1}` : name, characterId: null, bonus, initiative: combat.active ? roll + bonus : 0, hp, hpMax: hp, hidden, ...extra })); combat.entries.push(...added);
+      const added = rolls.map((roll, index) => ({ id: crypto.randomUUID(), name: amount + same > 1 ? `${name} ${same + index + 1}` : name, characterId: null, bonus, initiative: combat.active ? roll + bonus : 0, hp, hpMax: hp, hidden, ...extra })); added.forEach(entry => combat.active ? insertEntry(entry) : combat.entries.push(entry));
       if (!hidden) log(`${added.map(entry => entry.name).join(', ')}: 전투에 나타남`);
-      if (combat.active) order(); saveCombat(); return true;
+      saveCombat(); return true;
     } catch (error) { report('Keeper', error); return false; }
   }
-  // 플레이어 캐릭터와 적의 우선권을 굴려 전투를 시작한다
-  async function startCombat(event) {
-    if (!loaded) return; event.target.disabled = true;
-    const present = new Set(combat.entries.map(entry => entry.characterId));
-    for (const character of store.state.characters.values()) if (character.owner_id && !present.has(character.id)) combat.entries.push({ id: crypto.randomUUID(), characterId: character.id, name: '', initiative: 0 });
-    if (!combat.entries.length) { toast('전투에 참가할 캐릭터나 적이 없습니다'); event.target.disabled = false; return; }
+  // 플레이어 캐릭터들을 전투에 넣는다. 전투 중이면 우선권을 정해 알맞은 자리에 끼운다
+  async function joinHeroes(picks) {
+    if (!loaded) await load(); if (!loaded) return;
+    const fresh = picks.filter(({ id }) => store.state.characters.has(id) && !combat.entries.some(entry => entry.characterId === id)); if (!fresh.length) return;
     try {
-      const rolls = await api.rollInitiatives(combat.entries.length);
-      combat.entries.forEach((entry, index) => { const character = characterOf(entry); entry.initiative = rolls[index] + (character ? rules.derive(character.data).final.initiative ?? 0 : entry.bonus ?? 0); });
-      order(); Object.assign(combat, { active: true, round: 1, turnId: combat.entries[0].id, channelId: store.state.channelId }); saveCombat();
-      log('■ 전투 시작', '순서: ' + combat.entries.filter(entry => !isSecret(entry)).map(entry => `${nameOf(entry)} ${entry.initiative}`).join(' > '), '■ 1라운드', turnLine());
-    } catch (error) { event.target.disabled = false; report('Keeper', error); }
+      const faces = combat.active ? await api.rollInitiatives(fresh.length) : fresh.map(() => 0);
+      const added = fresh.map(({ id, typed = null }, index) => ({ id: crypto.randomUUID(), characterId: id, name: '', manual: typed !== null, initiative: typed ?? (combat.active ? faces[index] + initiativeOf(id) : 0) }));
+      if (combat.active) added.forEach(insertEntry); else combat.entries.push(...added);
+      if (combat.active) {
+        const turn = combat.entries.findIndex(entry => entry.id === combat.turnId), late = added.filter(entry => combat.entries.indexOf(entry) < turn);
+        log(...added.filter(entry => !isSecret(entry)).map(entry => `${nameOf(entry)}: 전투에 참가함${combat.fixedOrder ? '' : ` (우선권 ${entry.initiative})`}`)); if (late.length) toast(`${late.map(nameOf).join(', ')}: 이미 지나간 순서라 다음 라운드부터 행동합니다`);
+      }
+      saveCombat();
+    } catch (error) { report('Keeper', error); }
   }
-  // 다음 사람에게 차례를 넘긴다. 마지막 다음은 새 라운드가 된다
-  function moveTurn() { const index = combat.entries.findIndex(entry => entry.id === combat.turnId), next = (index + 1) % combat.entries.length; if (next === 0) combat.round += 1; combat.turnId = combat.entries[next].id; }
+  const addParty = () => { const absent = absentHeroes(); if (absent.length) joinHeroes(absent.map(({ id }) => ({ id }))); else toast('넣을 플레이어 캐릭터가 없습니다'); };
+  // 아직 없는 플레이어 캐릭터를 골라 넣는 창을 연다
+  function openHeroPicker() {
+    const rows = absentHeroes().map(({ id }) => {
+      const box = make('input', { type: 'checkbox', checked: true, ariaLabel: store.characterName(id) }), typed = make('input', { inputMode: 'numeric', maxLength: 3, placeholder: '18', disabled: true, ariaLabel: store.characterName(id) + ' 우선권' }), mode = make('div', { className: 'segments' });
+      segments(mode, [['roll', '주사위로 굴림'], ['type', '숫자 입력']], 'roll', value => { typed.disabled = value !== 'type'; if (!typed.disabled) typed.focus(); });
+      return { id, box, typed, mode };
+    });
+    TRPG.dialogs.open(make('form', { onsubmit: event => { event.preventDefault(); const picks = rows.filter(({ box }) => box.checked).map(({ id, typed }) => ({ id, typed: typed.disabled ? null : rules.toNumber(typed.value) ?? 0 })); byId('dialog').close(); joinHeroes(picks); } }, make('h2', { textContent: '플레이어 넣기' }),
+      ...rows.map(({ id, box, typed, mode }) => make('div', { className: 'pickRow' }, make('label', { className: 'tick' }, box, make('span', { textContent: store.characterName(id) })), mode, typed)), make('div', { className: 'actions' }, make('button', { type: 'button', className: 'plain', textContent: '취소', onclick: () => byId('dialog').close() }), make('button', { textContent: '전투에 넣기' }))));
+  }
+  // 아직 없는 NPC를 골라 넣는 창을 연다
+  function openNpcPicker() {
+    const absent = store.npcs().filter(({ id }) => !combat.entries.some(entry => entry.characterId === id)); if (!absent.length) { toast('넣을 등장인물이 없습니다. "인물"에서 먼저 만들어 주세요'); return; }
+    const boxes = absent.map(({ id }) => make('input', { type: 'checkbox', value: id }));
+    TRPG.dialogs.open(make('form', { onsubmit: async event => { event.preventDefault(); const ids = boxes.filter(box => box.checked).map(box => box.value); byId('dialog').close(); for (const id of ids) await addToCombat(id); } }, make('h2', { textContent: 'NPC 넣기' }), ...boxes.map(box => make('label', { className: 'tick' }, box, make('span', { textContent: store.characterName(box.value) + (store.state.characters.get(box.value).is_hidden ? ' (숨김)' : '') }))), make('div', { className: 'actions' }, make('button', { type: 'button', className: 'plain', textContent: '취소', onclick: () => byId('dialog').close() }), make('button', { textContent: '전투에 넣기' }))));
+  }
+  // 플레이어가 보낸 참가 요청을 보여 준다
+  function paintRequests() {
+    byId('joinRequests').replaceChildren(...store.state.requests.filter(({ character_id: id }) => store.state.characters.has(id)).map(({ character_id: id }) => make('div', { className: 'joinRequest' }, make('b', { textContent: `${store.characterName(id)}: 전투 참가 요청` }), make('button', { type: 'button', className: 'gold', textContent: '수락', onclick: () => { store.state.requests = store.state.requests.filter(item => item.character_id !== id); joinHeroes([{ id }]); } }),
+      make('button', { type: 'button', className: 'plain', textContent: '거절', onclick: async () => { try { await api.cancelRequest(id); store.state.requests = store.state.requests.filter(item => item.character_id !== id); paintRequests(); } catch (error) { report('Keeper', error); } } }))));
+  }
+  // 준비한 명단을 비운다
+  async function clearList() { if (!await TRPG.dialogs.confirm('준비한 전투 명단을 모두 비울까요?', '명단 비우기')) return; combat = { ...emptyCombat(), hpView: combat.hpView }; saveCombat(); }
+  // 준비한 명단으로 전투를 시작한다. keepOrder면 우선권 대신 지금 놓인 순서를 쓴다
+  async function startCombat(event, keepOrder = false) {
+    if (!loaded) return; const button = event.target; button.disabled = true;
+    if (!combat.entries.some(isHero) && !await TRPG.dialogs.confirm('명단에 플레이어 캐릭터가 없습니다. 이대로 시작할까요?', '전투 시작', false)) { button.disabled = false; return; }
+    try {
+      const rolls = keepOrder ? [] : await api.rollInitiatives(combat.entries.length);
+      combat.entries.forEach((entry, index) => { if (keepOrder) entry.initiative = combat.entries.length - index; else if (!entry.manual) entry.initiative = rolls[index] + (entry.characterId ? initiativeOf(entry.characterId) : entry.bonus ?? 0); });
+      if (!keepOrder) order(); const first = combat.entries.find(entry => !isFallen(entry)) ?? combat.entries[0];
+      Object.assign(combat, { active: true, round: 1, turnId: first.id, channelId: store.state.channelId, fixedOrder: keepOrder }); saveCombat();
+      log('■ 전투 시작', '순서: ' + combat.entries.filter(entry => !isSecret(entry)).map(entry => nameOf(entry) + (keepOrder ? '' : ` ${entry.initiative}`)).join(' > '), '■ 1라운드', turnLine());
+    } catch (error) { button.disabled = false; report('Keeper', error); }
+  }
+  // 다음 사람에게 차례를 넘긴다. 쓰러진 적은 건너뛰고, 마지막 다음은 새 라운드가 된다
+  function moveTurn() {
+    let index = combat.entries.findIndex(entry => entry.id === combat.turnId);
+    for (let step = 0; step < combat.entries.length; step++) { index = (index + 1) % combat.entries.length; if (index === 0) combat.round += 1; if (!isFallen(combat.entries[index])) break; }
+    combat.turnId = combat.entries[index].id;
+  }
   function nextTurn() { const round = combat.round; moveTurn(); log(round !== combat.round && `■ ${combat.round}라운드`, turnLine()); saveCombat(); }
   // 확인한 뒤 전투를 끝내고 목록을 비운다
-  async function endCombat() { if (!await TRPG.dialogs.confirm('전투를 끝내고 순서 목록을 비울까요? 캐릭터의 HP는 그대로 남습니다.', '전투 끝내기')) return; log('■ 전투 종료'); combatLog.flush(); combat = { active: false, round: 1, turnId: null, entries: [], hpView: combat.hpView }; saveCombat(); }
+  async function endCombat() { if (!await TRPG.dialogs.confirm('전투를 끝내고 순서 목록을 비울까요? 캐릭터의 HP는 그대로 남습니다.', '전투 끝내기')) return; log('■ 전투 종료'); combatLog.flush(); combat = { ...emptyCombat(), hpView: combat.hpView }; openBlocks.clear(); saveCombat(); }
 
   // 모두의 판정을 기록 없이 굴려 키퍼에게만 보여 준다
   async function groupCheck(event) {
@@ -283,8 +352,8 @@ TRPG.keeper = (() => {
     if (!loaded) await load(); if (!loaded) return;
     if (combat.entries.some(entry => entry.characterId === id)) { toast('이미 전투 목록에 있습니다'); return; }
     try {
-      const bonus = rules.derive(store.state.characters.get(id).data).final.initiative ?? 0, [face] = combat.active ? await api.rollInitiatives(1) : [0];
-      combat.entries.push({ id: crypto.randomUUID(), characterId: id, name: '', initiative: combat.active ? face + bonus : 0 }); if (combat.active) order(); if (!store.state.characters.get(id).is_hidden) log(`${store.characterName(id)}: 전투에 나타남`); saveCombat(); toast('전투 목록에 넣었습니다');
+      const [face] = combat.active ? await api.rollInitiatives(1) : [0], entry = { id: crypto.randomUUID(), characterId: id, name: '', initiative: combat.active ? face + initiativeOf(id) : 0 };
+      if (combat.active) insertEntry(entry); else combat.entries.push(entry); if (!store.state.characters.get(id).is_hidden) log(`${store.characterName(id)}: 전투에 나타남`); saveCombat(); toast('전투 목록에 넣었습니다');
     } catch (error) { report('Keeper', error); }
   }
 
@@ -294,14 +363,25 @@ TRPG.keeper = (() => {
     const ill = character ? conditionText(data) : (entry.conditions || []).join(', ');
     return [exact ? hpMeter(data) : entry.hpMax ? hpMeter(entry) : entry.look && lookBadge(entry.look), ill && make('small', { className: 'ill', textContent: ill })].filter(Boolean);
   }
+  // 전투에 없는 플레이어에게 참가 요청 버튼을 만든다
+  function joinButton() {
+    const { encounter, requests, userId } = store.state, hero = store.role() === 'player' && encounter?.active && store.canPost(encounter.scene_id ?? null) && store.heroes().find(({ owner_id: owner }) => owner === userId);
+    if (!hero || encounter.entries.some(entry => entry.characterId === hero.id)) return null;
+    const waiting = requests.some(({ character_id: id }) => id === hero.id);
+    return make('button', { type: 'button', className: waiting ? 'plain' : 'gold', textContent: waiting ? '참가 요청 취소' : '전투 참가 요청', onclick: async event => {
+      event.target.disabled = true;
+      try { if (waiting) await api.cancelRequest(hero.id); else await api.requestJoin(hero.id); store.state.requests = waiting ? requests.filter(({ character_id: id }) => id !== hero.id) : [...requests, { character_id: hero.id }]; toast(waiting ? '요청을 취소했습니다' : '키퍼에게 참가를 요청했습니다'); } catch (error) { report('Keeper', error); }
+      paintBanner();
+    } });
+  }
   // 모든 사람에게 보이는 전투 안내 막대를 그린다
   function paintBanner() {
-    const { encounter } = store.state, bar = byId('turnBar'), entries = encounter?.active ? encounter.entries : [];
+    const { encounter } = store.state, bar = byId('turnBar'), joinable = joinButton(), entries = encounter?.active ? encounter.entries : [];
     bar.hidden = !encounter?.active; if (bar.hidden) return;
     const label = entry => entry.characterId && store.state.characters.has(entry.characterId) ? store.characterName(entry.characterId) : entry.name, mine = entries.find(entry => entry.id === encounter.turn_id && entry.characterId && store.state.characters.get(entry.characterId)?.owner_id === store.state.userId && store.state.userId);
     bar.classList.toggle('mine', !!mine);
-    bar.replaceChildren(make('b', { textContent: `전투 ${encounter.round}라운드` }), ...(mine ? [make('strong', { textContent: '내 차례입니다' })] : !encounter.turn_id ? [make('strong', { textContent: '누군가의 차례' })] : []), make('ol', {}, ...entries.map(entry => { const item = make('li', {}, make('span', { textContent: label(entry) }), ...bannerStatus(entry)); if (entry.id === encounter.turn_id) item.setAttribute('aria-current', 'true'); return item; })));
+    bar.replaceChildren(make('b', { textContent: `전투 ${encounter.round}라운드` }), ...(mine ? [make('strong', { textContent: '내 차례입니다' })] : !encounter.turn_id ? [make('strong', { textContent: '누군가의 차례' })] : []), make('ol', {}, ...entries.map(entry => { const item = make('li', {}, make('span', { textContent: label(entry) }), ...bannerStatus(entry)); if (entry.id === encounter.turn_id) item.setAttribute('aria-current', 'true'); return item; })), ...(joinable ? [joinable] : []));
   }
 
-  return { build, openSection, load, reset, paint, paintBanner, saveNotes, toggleHidden, addToCombat, post, hpPatch, conditionText, hasUnsaved: () => noteDirty };
+  return { build, openSection, load, reset, paint, paintBanner, paintRequests, saveNotes, toggleHidden, addToCombat, post, hpPatch, conditionText, hasUnsaved: () => noteDirty };
 })();

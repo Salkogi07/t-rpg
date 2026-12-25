@@ -5,7 +5,7 @@ TRPG.sheet = (() => {
   const { store, api, sheetLayout: layout } = TRPG;
 
   const { ABILITIES, toNumber } = TRPG.rules;
-  const WEAPON_ROWS = 6, SAVE_DELAY_MS = 700, ZOOMS = [75, 100, 125, 150, 200], IMPORT_LIMIT = 20 * 1024 * 1024;
+  const WEAPON_ROWS = 6, SAVE_DELAY_MS = 700, FLUSH_TRIES = 40, FLUSH_WAIT_MS = 100, ZOOMS = [75, 100, 125, 150, 200], IMPORT_LIMIT = 20 * 1024 * 1024;
   // 화면 읽기 프로그램에 알려 줄 항목 이름
   const NAMES = { name: '캐릭터 이름', background: '배경', class: '클래스', species: '종족', subclass: '서브클래스', level: '레벨', xp: '경험치', ac: '방어도', shield: '방패 착용', hp: '현재 HP', hpTemp: '임시 HP', hpMax: '최대 HP', hdMax: '히트 다이스 최대', hdSpent: '히트 다이스 소모', prof: '숙련 보너스', initiative: '우선권', speed: '이동 속도', size: '크기', passive: '상시 감지', features: '클래스 특성 왼쪽', features2: '클래스 특성 오른쪽', traits: '종족 특성', feats: '재주', weaponProf: '무기 숙련', toolProf: '도구 숙련', inspiration: '영웅적 고양감', armorLight: '경장', armorMedium: '평장', armorHeavy: '중장', armorShield: '방패 훈련', appearance: '외모', story: '배경 이야기와 성격', languages: '언어', equipment: '장비', alignment: '성향', spellAbility: '주문시전 능력치', spellMod: '주문시전 수정치', spellDc: '주문 내성 DC', spellAttack: '주문 명중 보너스', cp: '동화', sp: '은화', ep: '호박금화', gp: '금화', pp: '백금화' };
   for (const { key, name, skills } of ABILITIES) { NAMES[key] = name + ' 점수'; NAMES[key + 'Mod'] = name + ' 수정치'; for (const [skill, title] of [[key + 'Save', name + ' 내성'], ...skills]) { NAMES[skill] = title + ' 보너스'; NAMES[skill + 'Prof'] = title + ' 숙련'; } }
@@ -114,6 +114,7 @@ TRPG.sheet = (() => {
     byId('portraitFile').onchange = event => { const [file] = event.target.files; event.target.value = ''; if (file) changePortrait(file); };
     byId('dropPortrait').onclick = async () => { if (await TRPG.dialogs.confirm('프로필 사진을 삭제할까요?', '사진 삭제')) changePortrait(null); };
     byId('hpDamage').onclick = () => changeHp(-1); byId('hpHeal').onclick = () => changeHp(1);
+    byId('openItems').onclick = () => TRPG.inventory.toggle();
     byId('importPdf').onclick = () => byId('pdfFile').click();
     byId('pdfFile').onchange = event => { const [file] = event.target.files; event.target.value = ''; if (file) importPdf(file); };
     byId('zoomOut').onclick = () => setZoom(-1); byId('zoomIn').onclick = () => setZoom(1);
@@ -208,7 +209,7 @@ TRPG.sheet = (() => {
     byId('dropPortrait').hidden = !character.avatar_path;
     byId('sheetMode').textContent = store.isAdmin() ? character.is_hidden ? '키퍼 · 플레이어에게 숨긴 캐릭터' : '키퍼 · 수정 가능' : editable ? '내 캐릭터 · 수정 가능' : `열람 전용 · 담당 ${character.owner_id ? store.memberName(character.owner_id) : '키퍼'}`;
     const ill = TRPG.keeper.conditionText(values); if (ill) byId('sheetMode').textContent += ' · ' + ill;
-    calculate(); paintActions(character);
+    calculate(); paintActions(character); TRPG.inventory.paint();
   }
   // 키퍼용 담당자 선택과 삭제 버튼을 갱신한다
   function paintActions(character) {
@@ -249,6 +250,11 @@ TRPG.sheet = (() => {
       TRPG.app.showStatus('저장 실패: ' + TRPG.util.explain(error), () => saveNow(id));
     }
   }
+  // 저장하지 않은 내용을 모두 보낼 때까지 기다린다. 사고팔기 전에 동전 칸을 맞추는 데 쓴다
+  async function flush(id) {
+    for (let attempt = 0; attempt < FLUSH_TRIES && (pending[id] || inFlight[id]); attempt++) { if (pending[id] && !inFlight[id]) await saveNow(id); else await new Promise(resolve => setTimeout(resolve, FLUSH_WAIT_MS)); }
+    if (pending[id] || inFlight[id]) throw new Error('network: unsaved sheet');
+  }
   const saveAll = () => Object.keys(pending).forEach(saveNow);
   const hasUnsaved = () => Object.keys(pending).length + Object.keys(inFlight).length > 0;
 
@@ -266,5 +272,5 @@ TRPG.sheet = (() => {
     try { clearTimeout(timers[id]); delete pending[id]; await api.deleteCharacter(store.state.characters.get(id)); TRPG.app.removeCharacter(id); toast('캐릭터를 삭제했습니다'); } catch (error) { report('Sheet', error); }
   }
 
-  return { build, paint, saveAll, hasUnsaved };
+  return { build, paint, flush, saveAll, hasUnsaved };
 })();

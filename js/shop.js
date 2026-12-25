@@ -1,0 +1,148 @@
+'use strict';
+// 상점과 아이템 도감: 플레이어는 찾아보고 사고팔며, 키퍼는 상점을 꾸민다
+TRPG.shop = (() => {
+  const { byId, make, fillSelect, segments, money, priceField, pounds, report, toast, remember } = TRPG.util, { store, api, rules, catalog, inventory } = TRPG;
+  const PAGE_SIZE = 40, SHOP_NAME_LIMIT = 60, SORTS = { name: ['이름순', (a, b) => a.name.localeCompare(b.name, 'ko')], cheap: ['가격 낮은 순', (a, b) => a.price - b.price], costly: ['가격 높은 순', (a, b) => b.price - a.price], light: ['가벼운 순', (a, b) => a.weight - b.weight] };
+  let mode = 'shops', category = 'all', group = 'all', shown = PAGE_SIZE, pickedItem = null, shopId = null, pickedGoods = null;
+  const button = (text, onclick, className = '') => make('button', { type: 'button', textContent: text, onclick, className });
+  const weightText = weight => weight ? pounds(weight) : '무게 없음';
+  // 물품 정보를 한 줄로 줄인다
+  const summary = item => [...(item.category === 'weapon' ? [item.damage, item.properties, item.mastery && '숙달: ' + item.mastery] : item.category === 'armor' ? [`방어도 ${item.armorClass}`, item.strength && `근력 ${item.strength}`, item.terms.includes('은신 불리') && '은신 불리'] : item.facts.map(([name, value]) => `${name}: ${value}`)), item.text].filter(Boolean).join(' · ');
+  // 사고팔 캐릭터. 플레이어는 자기 캐릭터, 키퍼는 고른 캐릭터
+  const buyer = () => store.isAdmin() ? store.state.characters.get(byId('shopBuyer').value) ?? null : store.role() === 'player' ? store.heroes().find(({ id }) => store.canEdit(id)) ?? null : null;
+
+  // 화면의 틀을 만든다
+  function build() {
+    const refresh = () => { shown = PAGE_SIZE; paintBody(); };
+    byId('shopView').append(make('div', { className: 'shopTop' }, make('div', { id: 'shopMode', className: 'segments', role: 'group', ariaLabel: '상점 화면 나누기' }), make('input', { type: 'search', id: 'shopSearch', ariaLabel: '물품 찾기', oninput: refresh })),
+      make('label', { id: 'shopBuyerRow', className: 'inlinePick' }, make('span', { textContent: '사고팔 캐릭터' }), make('select', { id: 'shopBuyer', onchange: refresh })), make('p', { id: 'shopPurse' }), make('div', { id: 'shopFilters' }), make('div', { className: 'shopBody' }, make('div', { id: 'shopList' }), make('aside', { id: 'shopDetail', ariaLabel: '물품 정보' })));
+    segments(byId('shopMode'), [['shops', '열린 상점'], ['codex', '아이템 도감']], mode, value => { mode = value; byId('shopSearch').value = ''; pickedItem = pickedGoods = null; refresh(); });
+  }
+  // 상점 화면을 다시 그린다. 입력 중이면 그대로 둔다
+  function paint() {
+    if (store.state.dock !== 'shop') return;
+    byId('shopBuyerRow').hidden = !store.isAdmin(); if (store.isAdmin()) fillSelect(byId('shopBuyer'), store.heroes().map(({ id }) => [id, store.characterName(id)]), byId('shopBuyer').value || store.state.characterId);
+    const active = document.activeElement; if (byId('shopView').contains(active) && ['SELECT', 'INPUT', 'TEXTAREA'].includes(active.tagName) && active.type !== 'checkbox' && active.id !== 'shopSearch') return;
+    paintBody();
+  }
+  function paintBody() {
+    const hero = buyer(); byId('shopPurse').replaceChildren(...(hero ? [`${store.characterName(hero.id)}의 돈 `, make('b', { className: 'coinText', textContent: inventory.purse(hero.data) })] : []));
+    byId('shopSearch').placeholder = mode === 'codex' ? '이름, 영어, 속성, 효과로 찾기 (예: 투척, 은신 불리, rope)' : '이 상점에서 찾기';
+    if (mode === 'codex') paintCodex(hero); else paintShop(hero);
+  }
+  const words = () => byId('shopSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const chips = (options, now, onPick) => make('div', { className: 'chips' }, ...options.map(([key, name]) => { const chip = button(name, () => onPick(key), 'chipPick'); chip.setAttribute('aria-pressed', key === now); return chip; }));
+
+  // ---------- 아이템 도감 ----------
+  // 분류, 정렬, 찾는 말에 맞는 물품을 보여 준다
+  function paintCodex(hero) {
+    const sort = remember.get('shopSort', 'cheap'), affordable = !!hero && remember.get('shopAffordable', false), sorter = make('select', { ariaLabel: '정렬', onchange: event => { remember.set('shopSort', event.target.value); event.target.blur(); paintBody(); } }), limit = make('input', { type: 'checkbox', checked: affordable, onchange: event => { remember.set('shopAffordable', event.target.checked); paintBody(); } });
+    fillSelect(sorter, Object.entries(SORTS).map(([key, [name]]) => [key, name]), sort);
+    const groups = [...new Set(catalog.list.filter(item => item.category === category).map(item => item.group))];
+    byId('shopFilters').replaceChildren(chips([['all', '전체'], ...Object.entries(catalog.CATEGORIES)], category, key => { category = key; group = 'all'; shown = PAGE_SIZE; paintBody(); }), groups.length > 1 && chips([['all', '모두'], ...groups.map(key => [key, catalog.GROUPS[key]])], group, key => { group = key; shown = PAGE_SIZE; paintBody(); }) || '', make('div', { className: 'chips' }, sorter, hero && make('label', { className: 'tick' }, limit, make('span', { textContent: '이 돈으로 살 수 있는 것만' })) || ''));
+    const query = words(), budget = hero ? rules.wealth(hero.data) : 0, found = catalog.list.filter(item => (category === 'all' || item.category === category) && (group === 'all' || item.group === group) && (!affordable || item.price <= budget) && query.every(word => item.search.includes(word))).sort((SORTS[sort] || SORTS.cheap)[1]);
+    byId('shopList').replaceChildren(make('p', { className: 'cap', textContent: `${found.length}개` }), ...found.slice(0, shown).map(item => itemRow(item.name, item.english, summary(item), item.price, item.weight, item.id === pickedItem, () => { pickedItem = item.id; paintBody(); showDetail(); })), ...(found.length > shown ? [button('더 보기', () => { shown += PAGE_SIZE; paintBody(); }, 'plain')] : []), ...(found.length ? [] : [make('p', { textContent: '찾는 물품이 없습니다. 다른 낱말로 찾아 보세요.' })]));
+    const item = catalog.find(pickedItem); byId('shopDetail').replaceChildren(item ? itemCard(item, hero) : make('p', { className: 'cap', textContent: '물품을 누르면 자세한 정보가 여기에 나옵니다.' }));
+  }
+  // 목록 한 줄을 만든다. 줄 전체를 눌러 고를 수 있다
+  function itemRow(name, english, text, price, weight, selected, onPick, extra = null) {
+    const row = button('', onPick, 'goodsRow'); row.setAttribute('aria-pressed', selected);
+    row.append(make('span', { className: 'goodsName' }, make('b', { textContent: name }), english && make('small', { textContent: english }) || '', make('span', { textContent: text })), make('span', { className: 'goodsPrice', textContent: money(price) }), make('span', { className: 'goodsWeight', textContent: weightText(weight) }), ''); if (extra) row.firstChild.append(extra); return row;
+  }
+  // 좁은 화면에서는 고른 물품의 정보가 보이도록 옮긴다
+  function showDetail() { const box = byId('shopDetail'); if (box.getBoundingClientRect().top > innerHeight * 0.7) box.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  // 물품 정보 카드를 만든다. 용어를 누르면 설명이 펼쳐진다
+  function itemCard(item, hero = null) {
+    const help = make('p', { className: 'termHelp', hidden: true }), fact = ([name, value]) => make('div', {}, make('span', { textContent: name }), make('b', { textContent: value }));
+    const term = name => button(name, () => { const same = !help.hidden && help.dataset.term === name; help.hidden = same; help.dataset.term = name; help.replaceChildren(make('b', { textContent: name }), ' ' + catalog.TERMS[name]); }, 'term');
+    const sellers = [...store.state.shopItems.values()].filter(goods => goods.catalog_id === item.id && !goods.is_hidden && store.state.shops.get(goods.shop_id)?.is_open);
+    return make('article', { className: 'itemCard' }, make('h2', { textContent: item.name }), make('p', { className: 'cap', textContent: `${item.english} · ${catalog.CATEGORIES[item.category]} · ${catalog.GROUPS[item.group]}` }), make('div', { className: 'factGrid' }, ...[...item.facts, ['값', money(item.price)], ...(item.category === 'service' ? [] : [['무게', weightText(item.weight)]])].map(fact)),
+      item.terms.length > 0 && make('div', { className: 'terms' }, ...item.terms.map(term)), help, item.text && make('p', { textContent: item.text }), hero && fitNote(hero, item), sellers.length > 0 && make('p', {}, '지금 파는 곳 ', ...sellers.map(goods => button(store.state.shops.get(goods.shop_id).name, () => openGoods(goods), 'plain'))),
+      make('div', { className: 'actions' }, button('채팅에 올리기', () => TRPG.chat.share(`[물품] ${item.name} (${money(item.price)}, ${weightText(item.weight)})\n${summary(item)}`), 'plain'), hero && item.category !== 'service' && button('내 장비에 적기', () => inventory.edit(hero.id, null, { name: item.name, quantity: 1, weight: item.weight, price: item.price, equipped: false, note: summary(item).slice(0, 1000), catalogId: item.id }), 'plain'), store.isAdmin() && item.category !== 'service' && button('상점에 넣기', () => editGoods(null, item), 'gold')));
+  }
+  // 이 캐릭터가 물품을 제대로 쓸 수 있는지 시트의 내용으로 알려 준다
+  function fitNote(hero, item) {
+    if (!['weapon', 'armor', 'tool'].includes(item.category)) return null;
+    const known = inventory.trained(hero.data, item), strength = rules.toNumber(hero.data.str), weak = item.strength > 0 && (strength === null ? null : strength < item.strength);
+    return make('p', { className: known && !weak ? 'okText' : 'warnText', textContent: `${store.characterName(hero.id)}: ${[known ? '숙련됨' : known === false ? '훈련받지 않음' : '숙련 확인 필요', item.strength > 0 && (weak === null ? '근력 확인 필요' : weak ? `근력 부족 (이동 속도 -10피트)` : '필요 근력 충족')].filter(Boolean).join(', ')}` });
+  }
+
+  // ---------- 열린 상점 ----------
+  // 고른 상점의 물품을 보여 준다. 키퍼에게는 닫힌 상점과 숨긴 물품도 보인다
+  function paintShop(hero) {
+    const shops = [...store.state.shops.values()], admin = store.isAdmin(); if (!store.state.shops.has(shopId)) { shopId = shops[0]?.id ?? null; pickedGoods = null; }
+    const shop = store.state.shops.get(shopId), query = words();
+    byId('shopFilters').replaceChildren(chips(shops.map(({ id, name, is_open: open }) => [id, name + (open ? '' : ' (닫힘)')]), shopId, key => { shopId = key; pickedGoods = null; paintBody(); }), admin ? make('div', { className: 'actions shopAdmin' }, button('상점 만들기', () => editShop(null)), ...(shop ? [button(shop.is_open ? '상점 닫기' : '플레이어에게 열기', () => changeShop(shop, { is_open: !shop.is_open }), shop.is_open ? 'plain' : 'gold'), button('물품 추가', () => editGoods(null)), button('상점 고치기', () => editShop(shop), 'plain')] : [])) : '');
+    if (!shop) { byId('shopList').replaceChildren(make('p', { textContent: admin ? '아직 상점이 없습니다. "상점 만들기"로 시작해 주세요. 만든 상점은 열기 전까지 플레이어에게 보이지 않습니다.' : '지금 열린 상점이 없습니다. 아이템 도감은 언제든 볼 수 있습니다.' })); byId('shopDetail').replaceChildren(); return; }
+    const goods = [...store.state.shopItems.values()].filter(item => item.shop_id === shop.id && query.every(word => [item.name, item.details, catalog.find(item.catalog_id)?.search].join(' ').toLowerCase().includes(word)));
+    byId('shopList').replaceChildren(shop.note && make('p', { className: 'memoText', textContent: shop.note }) || '', ...goods.map(item => itemRow(item.name + (item.is_hidden ? ' (숨김)' : ''), catalog.find(item.catalog_id)?.english, [item.details || (catalog.find(item.catalog_id) && summary(catalog.find(item.catalog_id)))].filter(Boolean).join(' · '), item.price, Number(item.weight), item.id === pickedGoods, () => { pickedGoods = item.id; paintBody(); showDetail(); }, make('span', { className: 'goodsStock' + (item.stock === 0 ? ' soldOut' : ''), textContent: item.stock === null ? '재고 충분' : item.stock ? `재고 ${item.stock}개` : '품절' }))),
+      ...(goods.length ? [] : [make('p', { textContent: query.length ? '찾는 물품이 없습니다.' : '아직 물품이 없습니다.' })]), hero && sellBox(shop, hero) || '');
+    const picked = store.state.shopItems.get(pickedGoods); byId('shopDetail').replaceChildren(picked?.shop_id === shop.id ? buyCard(shop, picked, hero) : make('p', { className: 'cap', textContent: '물품을 누르면 정보와 구매 버튼이 나옵니다.' }));
+  }
+  // 구매 전에 남는 돈과 무게를 보여 준다. 실제 계산은 서버가 한다
+  function buyCard(shop, goods, hero) {
+    const item = catalog.find(goods.catalog_id), result = make('div', { className: 'buyResult' }), count = make('input', { inputMode: 'numeric', maxLength: 3, value: '1', ariaLabel: '수량', oninput: preview }), submit = button('구매', purchase, 'gold'), toSheet = make('input', { type: 'checkbox', checked: true });
+    const step = (text, amount) => button(text, () => { count.value = Math.max(1, Math.min(999, (rules.toNumber(count.value) ?? 1) + amount)); preview(); });
+    function preview() {
+      const quantity = rules.toNumber(count.value) ?? 0, cost = goods.price * quantity, left = rules.wealth(hero.data) - cost, now = rules.carry(hero.data), after = { ...now, total: now.total + Number(goods.weight) * quantity }; after.over = now.limit !== null && after.total > now.limit;
+      const short = goods.stock !== null && quantity > goods.stock; submit.disabled = quantity < 1 || left < 0 || short; submit.textContent = left < 0 ? '돈 부족' : short ? '재고 부족' : `${money(cost)}로 구매`;
+      result.replaceChildren(make('p', {}, '가격 ', make('b', { textContent: money(cost) })), make('p', {}, '구매 후 남는 돈 ', make('b', { className: left < 0 ? 'warnText' : 'coinText', textContent: left < 0 ? '부족함' : inventory.purse(rules.payCoins(hero.data, cost) || {}) })), make('p', { textContent: '구매 후 무게' }), inventory.weightMeter(after), after.over && make('p', { className: 'warnText', textContent: '운반 한도를 넘습니다' }) || '');
+    }
+    // 저장 중인 시트 내용을 먼저 보낸 뒤 산다
+    async function purchase() {
+      submit.disabled = true;
+      try { await TRPG.sheet.flush(hero.id); const quantity = rules.toNumber(count.value); inventory.accept(await api.buyItem(goods.id, hero.id, quantity)); toast(`${goods.name} ${quantity}개를 샀습니다`); if (item?.category === 'weapon' && toSheet.checked) await inventory.addWeapon(hero.id, item.id, goods.name); await reload(); } catch (error) { report('Shop', error); preview(); }
+    }
+    if (hero) preview();
+    const box = hero ? make('div', { className: 'buyBox' }, make('h3', { textContent: goods.name + ' 구매' }), make('div', { className: 'stepper' }, make('span', { textContent: '수량' }), step('−', -1), count, step('+', 1)), result, item?.category === 'weapon' && make('label', { className: 'tick' }, toSheet, make('span', { textContent: '시트의 무기 칸에도 넣기' })), submit) : make('p', { className: 'cap', textContent: '사려면 캐릭터가 있는 플레이어로 로그인해 주세요.' });
+    const info = item ? itemCard(item, hero) : make('article', { className: 'itemCard' }, make('h2', { textContent: goods.name }), make('p', { textContent: goods.details || '설명이 없습니다.' }), make('p', { className: 'cap', textContent: weightText(Number(goods.weight)) }));
+    return make('div', {}, store.isAdmin() && make('div', { className: 'actions' }, button('물품 고치기', () => editGoods(goods), 'plain')), box, item && goods.details && make('p', { className: 'memoText', textContent: goods.details }), info);
+  }
+  // 가진 물품을 파는 목록을 만든다
+  function sellBox(shop, hero) {
+    const items = rules.itemsOf(hero.data).filter(item => item.price > 0); if (!items.length) return null;
+    return make('details', { className: 'sellBox', open: remember.get('sellOpen', false), ontoggle: event => remember.set('sellOpen', event.target.open) }, make('summary', { textContent: `가진 물품 팔기 (정가의 ${shop.sell_percent}%)` }), ...items.map(item => { const unit = Math.floor(item.price * shop.sell_percent / 100); return make('div', { className: 'sellRow' }, make('span', { textContent: `${item.name} ${item.quantity}개${item.equipped ? ' (착용 중)' : ''}` }), make('b', { className: 'coinText', textContent: unit ? `개당 ${money(unit)}` : '값 없음' }), button('팔기', () => sell(shop, hero, item, unit), 'plain')); }));
+  }
+  // 수량을 정해 판다
+  function sell(shop, hero, item, unit) {
+    const count = make('input', { inputMode: 'numeric', maxLength: 4, value: '1', required: true }), total = make('p');
+    const preview = () => { total.textContent = `받는 돈 ${money(Math.floor(item.price * (rules.toNumber(count.value) ?? 0) * shop.sell_percent / 100))}`; }; count.oninput = preview; preview();
+    TRPG.dialogs.open(make('form', { onsubmit: async event => { event.preventDefault(); event.submitter.disabled = true; try { await TRPG.sheet.flush(hero.id); inventory.accept(await api.sellItem(shop.id, hero.id, item.id, rules.toNumber(count.value) ?? 0)); byId('dialog').close(); toast(`${item.name}을(를) 팔았습니다`); paintBody(); } catch (error) { report('Shop', error); event.submitter.disabled = false; } } }, make('h2', { textContent: `${item.name} 팔기` }), make('label', {}, make('span', { textContent: `수량 (${item.quantity}개까지)` }), count), total, make('div', { className: 'actions' }, button('취소', () => byId('dialog').close(), 'plain'), make('button', { textContent: '팔기' }))));
+  }
+
+  // ---------- 키퍼의 상점 관리 ----------
+  async function changeShop(shop, values) { try { const saved = await api.saveShop(shop?.id ?? null, values); store.state.shops.set(saved.id, saved); shopId = saved.id; paintBody(); return true; } catch (error) { report('Shop', error); return false; } }
+  // 상점의 이름, 안내, 판매 비율을 정한다
+  function editShop(shop) {
+    const name = make('input', { value: shop?.name ?? '', maxLength: SHOP_NAME_LIMIT, required: true, placeholder: '예: 마을 잡화점', autocomplete: 'off' }), note = make('textarea', { value: shop?.note ?? '', maxLength: 500, rows: 2, placeholder: '예: 해가 지면 문을 닫는다' }), percent = make('input', { value: shop?.sell_percent ?? 50, inputMode: 'numeric', maxLength: 3, required: true }), field = (label, control) => make('label', {}, make('span', { textContent: label }), control);
+    TRPG.dialogs.open(make('form', { onsubmit: async event => { event.preventDefault(); const rate = rules.toNumber(percent.value); if (!(rate >= 0 && rate <= 100)) { toast('비율은 0~100으로 적어 주세요'); return; } if (await changeShop(shop, { name: name.value.trim(), note: note.value.trim(), sell_percent: rate })) byId('dialog').close(); } }, make('h2', { textContent: shop ? '상점 고치기' : '상점 만들기' }), field('이름', name), field('안내 (플레이어에게 보임)', note), field('플레이어가 팔 때 받는 비율 (%)', percent),
+      make('div', { className: 'actions' }, shop && button('상점 삭제', async () => { if (!await TRPG.dialogs.confirm(`"${shop.name}"과(와) 그 물품 목록을 삭제할까요? 플레이어가 이미 산 물품은 남습니다.`, '상점 삭제')) return; try { await api.deleteShop(shop.id); store.state.shops.delete(shop.id); paintBody(); } catch (error) { report('Shop', error); } }, 'plain danger'), button('취소', () => byId('dialog').close(), 'plain'), make('button', { textContent: '저장' }))));
+  }
+  // 상점 물품을 더하거나 고친다. 도감에 있는 이름을 고르면 값과 무게가 채워진다
+  function editGoods(goods, preset = null) {
+    const shops = [...store.state.shops.values()]; if (!shops.length) { toast('상점을 먼저 만들어 주세요'); return; }
+    let catalogId = goods?.catalog_id ?? preset?.id ?? null, price = priceField(goods?.price ?? preset?.price ?? 0); const field = (label, control) => make('label', {}, make('span', { textContent: label }), control), place = make('select'), priceBox = make('div', {}, price.node);
+    const name = make('input', { value: goods?.name ?? preset?.name ?? '', maxLength: 80, required: true, autocomplete: 'off', placeholder: '도감에서 찾거나 새 이름을 적기' }), weight = make('input', { value: goods?.weight ?? preset?.weight ?? 0, inputMode: 'decimal', maxLength: 8 }), stock = make('input', { value: goods?.stock ?? '', inputMode: 'numeric', maxLength: 4, placeholder: '비우면 무제한' }), details = make('textarea', { value: goods?.details ?? '', maxLength: 1000, rows: 3, placeholder: '비워 두면 도감 설명이 나옵니다' }), hidden = make('input', { type: 'checkbox', checked: goods?.is_hidden ?? false });
+    fillSelect(place, shops.map(shop => [shop.id, shop.name]), goods?.shop_id ?? shopId); place.disabled = !!goods; name.setAttribute('list', 'goodsNames');
+    name.onchange = () => { const found = catalog.list.find(entry => entry.category !== 'service' && entry.name === name.value.trim()); if (goods || !found) return; catalogId = found.id; weight.value = found.weight; price = priceField(found.price); priceBox.replaceChildren(price.node); };
+    TRPG.dialogs.open(make('form', { onsubmit: async event => {
+      event.preventDefault(); const cost = price.read(), pound = Number(weight.value), left = stock.value.trim() ? rules.toNumber(stock.value) : null; if (cost === null || !(pound >= 0) || (stock.value.trim() && !(left >= 0))) { toast('가격, 무게, 재고를 숫자로 적어 주세요'); return; }
+      const values = { name: name.value.trim(), price: cost, weight: pound, stock: left, details: details.value.trim(), is_hidden: hidden.checked };
+      try { const known = catalog.find(catalogId), saved = await api.saveShopItem(goods?.id ?? null, goods ? values : { ...values, shop_id: place.value, catalog_id: known?.name === values.name || preset ? catalogId : null }); store.state.shopItems.set(saved.id, saved); byId('dialog').close(); toast(`${saved.name}을(를) 저장했습니다`); paintBody(); } catch (error) { report('Shop', error); }
+    } }, make('h2', { textContent: goods ? '상점 물품 고치기' : '상점에 물품 추가' }), make('datalist', { id: 'goodsNames' }, ...catalog.list.filter(entry => entry.category !== 'service').map(entry => make('option', { value: entry.name }))), field('상점', place), field('이름', name), make('div', {}, make('span', { className: 'cap', textContent: '가격' }), priceBox), make('div', { className: 'makeGrid' }, field('무게 (파운드)', weight), field('재고', stock)), field('설명', details), make('label', { className: 'tick' }, hidden, make('span', { textContent: '플레이어에게 숨기기' })),
+      make('div', { className: 'actions' }, goods && button('빼기', async () => { try { await api.deleteShopItem(goods.id); store.state.shopItems.delete(goods.id); byId('dialog').close(); paintBody(); } catch (error) { report('Shop', error); } }, 'plain danger'), button('취소', () => byId('dialog').close(), 'plain'), make('button', { textContent: '저장' }))));
+  }
+
+  // 상점 정보를 다시 읽는다
+  async function reload() { apply(await api.loadShops()); paint(); }
+  const apply = ({ shops, items }) => { store.state.shops = new Map(shops.map(row => [row.id, row])); store.state.shopItems = new Map(items.map(row => [row.id, row])); };
+  function openMode(next) { mode = next; byId('shopMode').querySelector(`[data-value=${next}]`).click(); if (store.state.dock !== 'shop') TRPG.app.openDock('shop'); }
+  // 다른 화면에서 도감을 열거나 물품 정보를 바로 보여 준다
+  function openCodex(next = 'all') { category = next; group = 'all'; openMode('codex'); }
+  function showItem(id) { const item = catalog.find(id); if (!item) { toast('도감에 없는 물품입니다'); return; } openCodex(item.category); pickedItem = id; byId('shopSearch').value = item.name; paintBody(); }
+  function openGoods(goods) { openMode('shops'); shopId = goods.shop_id; pickedGoods = goods.id; paintBody(); }
+  // 로그인한 사람이 바뀌면 고른 것을 비운다
+  function reset() { shopId = pickedGoods = pickedItem = null; byId('shopList').replaceChildren(); byId('shopDetail').replaceChildren(); }
+
+  return { build, paint, reload, apply, reset, openCodex, showItem, summary, itemCard };
+})();

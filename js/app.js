@@ -3,7 +3,7 @@
 TRPG.app = (() => {
   const { byId, make, report, remember } = TRPG.util;
   const { store, api } = TRPG, { state } = store;
-  const DOCK_NAMES = { dice: '주사위', sheet: '캐릭터 시트', keeper: '키퍼 진행', rules: '기본 룰', npcs: '등장인물' }, NARROW = matchMedia('(max-width:900px)'), FRESH_ROLL_MS = 20000, RETRY_MS = 5000;
+  const DOCK_NAMES = { dice: '주사위', sheet: '캐릭터 시트', keeper: '키퍼 진행', rules: '기본 룰', npcs: '등장인물', shop: '상점과 아이템', maps: '지도' }, MORE_DOCKS = ['npcs', 'maps', 'rules'], NARROW = matchMedia('(max-width:900px)'), FRESH_ROLL_MS = 20000, RETRY_MS = 5000, REVISION_DELAY_MS = 150;
   const ROLE_VIEWS = { admin: ['키퍼 화면', 'keeper'], player: ['플레이어 화면', 'sheet'], viewer: ['열람 화면', 'dice'] };
   let rulesView = null, paintedRole, stopLive = null, ready = false, session = 0;
 
@@ -55,11 +55,14 @@ TRPG.app = (() => {
   function paintDock(readable = true) {
     const dock = readable ? state.dock : null, hasSheet = state.characters.has(state.characterId);
     document.body.dataset.dock = dock || ''; byId('dock').hidden = !dock; byId('dockTitle').textContent = dock === 'sheet' && hasSheet ? store.characterName(state.characterId) + '의 시트' : DOCK_NAMES[dock] || ''; byId('mainTabs').hidden = !readable; byId('dockBack').hidden = dock !== 'sheet' || !store.isAdmin();
-    byId('tray').hidden = dock !== 'dice'; byId('keeperView').hidden = dock !== 'keeper'; byId('rulesView').hidden = dock !== 'rules'; byId('npcView').hidden = dock !== 'npcs'; byId('sheetView').hidden = dock !== 'sheet' || !hasSheet;
+    byId('tray').hidden = dock !== 'dice'; byId('keeperView').hidden = dock !== 'keeper'; byId('rulesView').hidden = dock !== 'rules'; byId('npcView').hidden = dock !== 'npcs'; byId('shopView').hidden = dock !== 'shop'; byId('mapView').hidden = dock !== 'maps'; byId('sheetView').hidden = dock !== 'sheet' || !hasSheet;
     byId('bottomNav').hidden = !readable; byId('dockWide').textContent = document.body.classList.contains('dockWide') ? '채팅과 함께 보기' : '크게 보기';
     if (dock === 'sheet') { if (hasSheet) { paintSheetPick(); TRPG.sheet.paint(); } else byId('dockTitle').textContent = '아직 캐릭터가 없습니다'; }
     if (dock === 'keeper') { TRPG.keeper.paint(); TRPG.scenes.paint(); }
     if (dock === 'npcs') TRPG.npcs.paint();
+    if (dock === 'shop') TRPG.shop.paint();
+    if (dock === 'maps') TRPG.maps.paint();
+    byId('openMore').setAttribute('aria-pressed', MORE_DOCKS.includes(dock)); byId('openMore').textContent = MORE_DOCKS.includes(dock) ? DOCK_NAMES[dock] : '더보기';
     document.querySelectorAll('[data-dock-toggle]').forEach(button => button.setAttribute('aria-pressed', button.dataset.dockToggle === dock));
     document.querySelectorAll('[data-go]').forEach(button => button.setAttribute('aria-pressed', button.dataset.go === (dock || '')));
     // 키퍼는 자기 시트가 없으므로 시트 버튼 대신 진행 버튼을 쓴다
@@ -74,6 +77,8 @@ TRPG.app = (() => {
     if (state.dock === 'keeper') TRPG.keeper.load();
     if (!state.dock) TRPG.chat.markRead(state.channelId);
   }
+  // 좁은 화면에서 아래 막대에 없는 도구를 고르는 창을 연다
+  function openMore() { TRPG.dialogs.open(make('h2', { textContent: '더보기' }), make('div', { className: 'moreList' }, ...MORE_DOCKS.map(name => make('button', { type: 'button', className: 'plain', textContent: DOCK_NAMES[name], onclick: () => { byId('dialog').close(); openDock(name); } }))), make('div', { className: 'actions' }, make('button', { type: 'button', className: 'plain', textContent: '닫기', onclick: () => byId('dialog').close() }))); }
   // 캐릭터의 시트를 채팅 옆에 연다
   function openSheet(id) { state.characterId = id; openDock('sheet'); }
   // 패널이 채팅을 가리고 있으면 채팅이 보이게 한다
@@ -96,13 +101,15 @@ TRPG.app = (() => {
       const who = owner ? store.memberName(owner) + (owner === state.userId ? ' (나)' : '') : '담당 없음';
       return channel(id, store.characterName(id), who + (data.ac ? ` · 방어도 ${data.ac}` : ''), store.avatar(id), make('span', { className: 'channelExtra' }, most && TRPG.util.hpMeter(data), ill && make('small', { className: 'ill', textContent: ill })), { sheet: !store.canEdit(id), ...(!visible && { open: () => openSheet(id) }) });
     };
-    const sceneRow = scene => channel(scene.id, scene.name, TRPG.scenes.memberText(scene), sign(TRPG.scenes.isSolo(scene) ? '1' : '#'));
-    const scenes = [...state.scenes.values()], live = scenes.filter(scene => !scene.is_closed), closed = scenes.filter(scene => scene.is_closed), heroes = store.heroes(), stories = heroes.filter(({ id }) => store.canSeeStory(id)), others = heroes.filter(({ id }) => !store.canSeeStory(id));
-    const section = (title, rows) => rows.length ? [make('h3', { textContent: title }), ...rows] : [], wasOpen = byId('closedScenes')?.open ?? closed.some(scene => scene.id === state.channelId);
-    byId('sidebar').replaceChildren(...section('단체 진행', [channel(null, '전체 이야기', '모두 함께', sign('#')), ...live.filter(scene => !TRPG.scenes.isSolo(scene)).map(sceneRow)]),
-      ...section('개인 진행', [...stories.map(heroRow), ...live.filter(TRPG.scenes.isSolo).map(sceneRow)]), ...section('다른 캐릭터 (누르면 시트)', others.map(heroRow)),
+    const { isNested, childrenOf } = TRPG.scenes, sceneLine = (scene, mark) => channel(scene.id, scene.name, TRPG.scenes.memberText(scene) + (scene.parent_id && scene.is_closed ? ' · 끝남' : ''), sign(mark));
+    // 장 아래에 소장을 들여 써서 보여 준다. 키퍼에게는 소장 만들기 버튼도 보인다
+    const sceneRow = scene => { const row = sceneLine(scene, TRPG.scenes.isSolo(scene) ? '1' : '#'), children = childrenOf(scene.id).map(child => { const line = sceneLine(child, 'ㄴ'); line.classList.add('subScene'); return line; }); return [row, ...children, ...(store.isAdmin() && !scene.is_closed && !scene.parent_id ? [make('button', { type: 'button', className: 'addChild', textContent: `${scene.name}에 소장 만들기`, onclick: () => TRPG.scenes.openChild(scene.id) })] : [])]; };
+    const scenes = [...state.scenes.values()].filter(scene => !isNested(scene)), live = scenes.filter(scene => !scene.is_closed), closed = scenes.filter(scene => scene.is_closed), heroes = store.heroes(), stories = heroes.filter(({ id }) => store.canSeeStory(id)), others = heroes.filter(({ id }) => !store.canSeeStory(id));
+    const section = (title, rows) => rows.length ? [make('h3', { textContent: title }), ...rows] : [], wasOpen = byId('closedScenes')?.open ?? closed.some(scene => [state.channelId, state.scenes.get(state.channelId)?.parent_id].includes(scene.id));
+    byId('sidebar').replaceChildren(...section('단체 진행', [channel(null, '전체 이야기', '모두 함께', sign('#')), ...live.filter(scene => !TRPG.scenes.isSolo(scene)).flatMap(sceneRow)]),
+      ...section('개인 진행', [...stories.map(heroRow), ...live.filter(TRPG.scenes.isSolo).flatMap(sceneRow)]), ...section('다른 캐릭터 (누르면 시트)', others.map(heroRow)),
       ...(store.canCreateHero() ? [make('button', { type: 'button', className: 'add', textContent: store.isAdmin() ? '플레이어 캐릭터 만들기' : '내 캐릭터 만들기', onclick: addCharacter })] : []),
-      ...(closed.length ? [make('details', { id: 'closedScenes', open: wasOpen }, make('summary', { textContent: `끝난 장면 ${closed.length}` }), ...closed.map(sceneRow))] : []));
+      ...(closed.length ? [make('details', { id: 'closedScenes', open: wasOpen }, make('summary', { textContent: `끝난 장면 ${closed.length}` }), ...closed.flatMap(sceneRow))] : []));
   }
   // 채널을 바꾼다. 시트를 열어 둔 상태면 그 캐릭터의 시트로 함께 바뀐다
   function openChannel(id) {
@@ -115,6 +122,17 @@ TRPG.app = (() => {
   // 삭제된 캐릭터를 상태에서 없앤다
   function removeCharacter(id) { if (state.characters.delete(id)) paint(); }
 
+  // 숨김이나 참가자 변경은 실시간 내용이 오지 않으므로, 알림을 받으면 그 부분만 다시 읽는다
+  const REVISION_READERS = {
+    scenes: async () => { state.scenes = new Map((await api.loadScenes()).map(row => [row.id, row])); },
+    shops: async () => TRPG.shop.apply(await api.loadShops()),
+    maps: async () => TRPG.maps.apply(await api.loadMaps()),
+    requests: async () => { state.requests = await api.loadRequests(); TRPG.keeper.paintRequests(); },
+  }, revisionTimers = {};
+  function refreshTopic(topic) {
+    if (!REVISION_READERS[topic]) return; const number = session; clearTimeout(revisionTimers[topic]);
+    revisionTimers[topic] = setTimeout(async () => { try { await REVISION_READERS[topic](); if (number === session) paint(); } catch (error) { console.warn('[App]', topic, error?.message || error); } }, REVISION_DELAY_MS);
+  }
   // 실시간으로 받은 변경을 표 종류에 맞게 반영한다
   const LIVE_HANDLERS = {
     scenes: ({ eventType, new: row, old }) => { if (eventType === 'DELETE') state.scenes.delete(old.id); else state.scenes.set(row.id, { ...row, members: row.members || [] }); paint(); },
@@ -130,6 +148,7 @@ TRPG.app = (() => {
       if (known && Date.parse(row.updated_at) < Date.parse(known.updated_at)) return;
       state.characters.set(row.id, { ...known, ...row, data: row.data && typeof row.data === 'object' ? row.data : known?.data || {} }); paint();
     },
+    live_revisions: ({ new: row }) => refreshTopic(row.topic),
     encounter: ({ new: row }) => { state.encounter = row; TRPG.keeper.paintBanner(); },
     messages: ({ eventType, new: row, old }) => eventType === 'DELETE' ? TRPG.chat.removeEntry('message', old.id) : TRPG.chat.addEntry('message', row),
     dice_rolls: ({ eventType, new: row, old }) => {
@@ -146,7 +165,7 @@ TRPG.app = (() => {
     try {
       const data = await api.loadAll();
       if (number !== session) return;
-      state.settings = data.settings; state.encounter = data.encounter; state.scenes = new Map(data.scenes.map(row => [row.id, row])); state.profiles = new Map(data.profiles.map(row => [row.id, row])); state.characters = new Map(data.characters.map(row => [row.id, row]));
+      state.settings = data.settings; state.encounter = data.encounter; state.requests = data.requests; TRPG.shop.apply(data.shops); TRPG.maps.apply(data.maps); state.scenes = new Map(data.scenes.map(row => [row.id, row])); state.profiles = new Map(data.profiles.map(row => [row.id, row])); state.characters = new Map(data.characters.map(row => [row.id, row]));
       const known = new Set(state.rolls.map(roll => roll.id)), firstLoad = !ready;
       const missed = data.rolls.filter(roll => !known.has(roll.id) && !firstLoad && Date.now() - Date.parse(roll.created_at) < FRESH_ROLL_MS);
       const old = data.rolls.filter(roll => !missed.includes(roll));
@@ -164,7 +183,7 @@ TRPG.app = (() => {
   // 로그인한 사람이 바뀔 때마다 연결을 새로 만든다
   function startSession(userId) {
     session += 1; const number = session;
-    stopLive?.(); state.userId = userId; ready = false; state.rolls = []; TRPG.chat.reset(); TRPG.keeper.reset(); TRPG.combatLog.reset(); TRPG.npcs.reset(); reload();
+    stopLive?.(); state.userId = userId; ready = false; state.rolls = []; TRPG.chat.reset(); TRPG.keeper.reset(); TRPG.combatLog.reset(); TRPG.npcs.reset(); TRPG.shop.reset(); TRPG.maps.reset(); reload();
     stopLive = api.subscribe((table, payload) => { if (number === session && ready) LIVE_HANDLERS[table]?.(payload); }, status => {
       if (number !== session) return;
       if (status === 'SUBSCRIBED') reload();
@@ -175,7 +194,7 @@ TRPG.app = (() => {
   // 화면을 준비하고 연결을 시작한다
   function start() {
     document.body.classList.toggle('dockWide', remember.get('dockWide', false));
-    TRPG.sheet.build(); TRPG.diceTray.build(); TRPG.chat.build(); TRPG.keeper.build(); TRPG.scenes.build(); TRPG.npcs.build(); rulesView = TRPG.rulebook.render(byId('rulesView'), text => TRPG.chat.share(text));
+    TRPG.sheet.build(); TRPG.diceTray.build(); TRPG.chat.build(); TRPG.keeper.build(); TRPG.scenes.build(); TRPG.npcs.build(); TRPG.shop.build(); TRPG.maps.build(); rulesView = TRPG.rulebook.render(byId('rulesView'), text => TRPG.chat.share(text));
     const problem = api.configProblem();
     if (problem) {
       showStatus('설정 필요'); byId('openAccount').hidden = byId('openHelp').hidden = byId('bottomNav').hidden = byId('sidebar').hidden = true;
@@ -185,6 +204,7 @@ TRPG.app = (() => {
     }
     document.querySelectorAll('[data-dock-toggle]').forEach(button => { button.onclick = () => toggleDock(button.dataset.dockToggle); });
     document.querySelectorAll('[data-go]').forEach(button => { button.onclick = () => button.dataset.go === 'sheet' && myHeroId() ? openSheet(myHeroId()) : openDock(button.dataset.go); });
+    byId('openMore').onclick = openMore;
     byId('dockBack').onclick = () => TRPG.keeper.openSection('party');
     byId('sheetPick').onchange = event => openSheet(event.target.value);
     byId('dockClose').onclick = () => openDock(null);

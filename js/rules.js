@@ -58,11 +58,31 @@ TRPG.rules = (() => {
     if (absorbed) result.hpTemp = String(shield - absorbed);
     return result;
   }
+  const COINS_PER_POUND = 50, CARRY_PER_STRENGTH = 15, SIZE_FACTORS = [[/초소형|Tiny/i, 0.5], [/초대형|Gargantuan/i, 8], [/거대형|Huge/i, 4], [/대형|Large/i, 2]];
+  const itemsOf = data => Array.isArray(data?.items) ? data.items : [];
+  const coinCount = (data, coin) => Math.max(0, Number(String(data?.[coin] ?? '').replace(/[\s,]/g, '')) || 0);
+  // 가진 돈을 동화 단위로 합친다
+  const wealth = data => TRPG.util.COINS.reduce((sum, [coin, , worth]) => sum + coinCount(data, coin) * worth, 0);
+  // 값을 치른 뒤 남는 동전을 미리 구한다. 서버의 private.settle_coins와 같은 순서로 계산한다
+  function payCoins(data, price) {
+    const coins = TRPG.util.COINS.map(([coin, , worth]) => ({ coin, worth, count: coinCount(data, coin) })); let due = price, change = 0;
+    for (const item of coins) { const used = Math.min(item.count, Math.floor(due / item.worth)); item.count -= used; due -= used * item.worth; }
+    if (due > 0) { const broken = [...coins].reverse().find(item => item.count > 0 && item.worth > due); if (!broken) return null; broken.count -= 1; change = broken.worth - due; }
+    const add = (coin, count) => { coins.find(item => item.coin === coin).count += count; }; add('gp', Math.floor(change / 100)); add('sp', Math.floor(change % 100 / 10)); add('cp', change % 10);
+    return Object.fromEntries(coins.map(({ coin, count }) => [coin, count]));
+  }
+  // 물품과 동전의 무게, 운반 한도(근력 x 15, 크기에 따라 달라짐)를 구한다. 근력이 없으면 한도는 null
+  function carry(data) {
+    const items = itemsOf(data).reduce((sum, item) => sum + (Number(item.weight) || 0) * (Number(item.quantity) || 0), 0), coins = TRPG.util.COINS.reduce((sum, [coin]) => sum + coinCount(data, coin), 0);
+    const strength = toNumber(data?.str), factor = SIZE_FACTORS.find(([pattern]) => pattern.test(data?.size || ''))?.[1] ?? 1, limit = strength === null ? null : strength * CARRY_PER_STRENGTH * factor, total = items + coins / COINS_PER_POUND;
+    return { items, coins, coinWeight: coins / COINS_PER_POUND, total, limit, over: limit !== null && total > limit };
+  }
+
   // HP 비율을 막대 표시용 백분율과 상태 이름으로 바꾼다
   function hpShare(hp, hpMax) { const most = toNumber(hpMax), share = most > 0 ? Math.max(0, Math.min(100, (toNumber(hp) ?? 0) / most * 100)) : 0; return { share, state: share <= 25 ? 'low' : share <= 50 ? 'half' : '' }; }
 
   // 정확한 HP를 모르는 사람에게 보여 줄 겉모습. 데이터베이스의 private.vitality와 같은 기준이다
   function vitality(hp, hpMax) { const now = toNumber(hp), most = toNumber(hpMax); return now === null || !most ? '' : now <= 0 ? '쓰러짐' : now * 2 <= most ? '피투성이' : now < most ? '다침' : '멀쩡함'; }
 
-  return { ABILITIES, toNumber, derive, changeHp, hpShare, vitality, penalty, concentrationDc, markDeath, deathCount, clearDeath, longRest };
+  return { payCoins, itemsOf, wealth, carry, ABILITIES, toNumber, derive, changeHp, hpShare, vitality, penalty, concentrationDc, markDeath, deathCount, clearDeath, longRest };
 })();

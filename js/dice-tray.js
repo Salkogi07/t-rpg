@@ -29,14 +29,14 @@ TRPG.diceTray = (() => {
       button.style.background = diceStage.COLORS[name][0]; return button;
     }));
     const effects = make('input', { type: 'checkbox', id: 'dice-effects', checked: remember.get('effects', true), onchange: event => remember.set('effects', event.target.checked) });
-    const more = make('details', { id: 'dice-more', open: remember.get('diceMore', false) }, make('summary', { textContent: '이름과 색 정하기' }),
-      field('굴림 이름', make('input', { id: 'dice-label', maxLength: 60, placeholder: '예: 단검 피해', autocomplete: 'off' })), swatches);
+    const more = make('details', { id: 'dice-more', open: remember.get('diceMore', false) }, make('summary', {}, make('i', { id: 'dice-swatch' }), make('span', {}, make('b', { textContent: '이름과 색' }), make('small', { id: 'dice-look' }))),
+      field('굴림 이름', make('input', { id: 'dice-label', maxLength: 60, placeholder: '예: 단검 피해', autocomplete: 'off', oninput: paintChoice })), swatches);
     more.ontoggle = () => remember.set('diceMore', more.open);
     byId('tray').append(
       make('h2', { textContent: '주사위' }),
       make('form', { id: 'diceForm', onsubmit: event => { event.preventDefault(); rollFromTray(); } }, field('굴리는 캐릭터', make('select', { id: 'dice-character', onchange: () => { characterChosen = true; } })), presets,
         make('label', { className: 'sidesRow' }, make('span', { textContent: '면 수 직접 입력 (2~100)' }), make('input', { id: 'dice-sides', type: 'text', inputMode: 'numeric', maxLength: 3, autocomplete: 'off', value: 20, onfocus: event => event.target.select(), oninput: paintChoice, onblur: () => { numberOf('sides'); paintChoice(); } })),
-        stepper('count', '개수'), stepper('modifier', '보너스'), make('div', { id: 'dice-mode', className: 'segments', role: 'group', ariaLabel: '굴림 방식' }), make('label', { className: 'tick', id: 'secretRow' }, make('input', { type: 'checkbox', id: 'dice-secret' }), make('span', { textContent: '비밀 굴림 (나만 보기)' })), make('button', { id: 'dice-roll', className: 'big' }), more),
+        stepper('count', '개수'), stepper('modifier', '보너스'), make('div', { id: 'dice-mode', className: 'segments', role: 'group', ariaLabel: '굴림 방식' }), make('label', { className: 'tick', id: 'secretRow' }, make('input', { type: 'checkbox', id: 'dice-secret' }), make('span', { textContent: '비밀 굴림 (나만 보기)' })), more, make('button', { id: 'dice-roll', className: 'big' })),
       make('p', { id: 'dice-locked', textContent: '다른 사람이 굴린 주사위가 여기에 실시간으로 나타납니다. 직접 굴리려면 플레이어 계정으로 로그인해 주세요.' }),
       make('h3', { textContent: '최근 결과' }), make('div', { id: 'rollList' }),
       make('label', { className: 'tick' }, effects, make('span', { textContent: '굴러가는 모습 보기' })),
@@ -51,6 +51,7 @@ TRPG.diceTray = (() => {
     const mode = byId('dice-mode').dataset.value, sides = byId('dice-sides').value.trim() || 20, count = byId('dice-count').value.trim() || 1, modifier = Number(byId('dice-modifier').value) || 0;
     document.querySelectorAll('.presets button').forEach(button => button.setAttribute('aria-pressed', button.dataset.sides === String(sides)));
     document.querySelectorAll('.swatches button').forEach(button => button.setAttribute('aria-pressed', button.dataset.color === color));
+    byId('dice-swatch').style.background = diceStage.COLORS[color]?.[0] || ''; byId('dice-look').textContent = `${byId('dice-label').value.trim() || '이름 없음'} · ${diceStage.COLOR_NAMES[color] || ''}`;
     byId('dice-count').closest('.stepper').classList.toggle('off', mode !== 'normal');
     byId('dice-roll').textContent = `${mode === 'normal' ? count : 1}d${sides}${modifier ? signed(modifier) : ''}${{ advantage: ' 유리하게', disadvantage: ' 불리하게' }[mode] || ''} 굴리기`;
   }

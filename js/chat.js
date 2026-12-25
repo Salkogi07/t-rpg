@@ -116,7 +116,7 @@ TRPG.chat = (() => {
     byId('channelTitle').textContent = '# ' + store.channelName(channelId);
     byId('channelNote').textContent = TRPG.scenes.describe(channelId); TRPG.scenes.paintSetting();
     byId('tidyChat').hidden = !store.isAdmin(); if (tidying && !store.isAdmin()) setTidying(false); byId('composer').hidden = !allowed; byId('readOnlyNote').hidden = allowed;
-    byId('readOnlyNote').textContent = store.role() === 'player' ? store.state.scenes.get(channelId)?.is_closed ? '끝난 장면입니다. 내용은 계속 볼 수 있습니다.' : '이 이야기에는 참가자와 키퍼만 글을 쓸 수 있습니다.' : '열람 전용입니다.';
+    byId('readOnlyNote').textContent = store.role() === 'player' ? store.state.scenes.has(channelId) && store.isSceneClosed(store.state.scenes.get(channelId)) ? '끝난 장면입니다. 내용은 계속 볼 수 있습니다.' : '이 이야기에는 참가자와 키퍼만 글을 쓸 수 있습니다.' : '열람 전용입니다.';
     if (allowed) { paintSpeakers(); paintQuickRolls(); paintNpcBar(); }
     paintTimeline();
   }
@@ -151,7 +151,9 @@ TRPG.chat = (() => {
     if (!data || document.activeElement === select) return;
     const { final } = rules.derive(data), tired = rules.penalty(data), check = (key, label) => ({ label: `${label} ${final[key] === null ? '' : signed(final[key])}`, roll: { sides: 20, modifier: (final[key] ?? 0) + tired, label } });
     const weapons = Array.from({ length: 6 }, (_, row) => { const read = part => data[`weapon${row}${part}`] || '', name = read('name') || '무기', bonus = rules.toNumber(read('attack')), dice = TRPG.diceTray.find(read('damage')); return [bonus !== null && { label: `${name} 명중 ${signed(bonus)}`, roll: { sides: 20, modifier: bonus + tired, label: name + ' 명중' } }, dice && { label: `${name} 피해 ${read('damage')}`, roll: { ...dice, label: name + ' 피해' } }]; }).flat().filter(Boolean);
-    const groups = [['무기', weapons], ['기술', [check('initiative', '우선권'), ...rules.ABILITIES.flatMap(ability => ability.skills.map(([key, name]) => check(key, name)))]], ['내성', rules.ABILITIES.map(ability => check(ability.key + 'Save', ability.name + ' 내성')).concat({ label: '죽음 내성', roll: { sides: 20, modifier: tired, label: '죽음 내성' } })]];
+    // 키퍼가 NPC로 말할 때는 능력치표의 기술과 공격도 바로 굴린다
+    const speakerId = byId('speaker').value, block = store.isAdmin() && store.isNpc(speakerId) ? TRPG.npcs.blockOf(speakerId) : null, blockSkills = (block?.skills || []).map(([name, bonus]) => ({ label: `${name} ${signed(bonus)}`, roll: { sides: 20, modifier: bonus + tired, label: name } }));
+    const groups = [['숙련 기술', blockSkills], ['무기', weapons], ['기술', [check('initiative', '우선권'), ...rules.ABILITIES.flatMap(ability => ability.skills.map(([key, name]) => check(key, name)))]], ['내성', rules.ABILITIES.map(ability => check(ability.key + 'Save', ability.name + ' 내성')).concat({ label: '죽음 내성', roll: { sides: 20, modifier: tired, label: '죽음 내성' } })]];
     const signature = JSON.stringify(groups); if (select.dataset.signature === signature) return; select.dataset.signature = signature;
     select.replaceChildren(make('option', { value: '', textContent: '판정 굴리기' }), ...groups.filter(([, items]) => items.length).map(([label, items]) => make('optgroup', { label }, ...items.map((item, index) => make('option', { value: label + index, textContent: item.label, dataset: { roll: JSON.stringify(item.roll) } })))));
   }
@@ -221,10 +223,10 @@ TRPG.chat = (() => {
   const clock = row => new Date(row.created_at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
   const speakerName = row => row.character_id ? store.characterName(row.character_id) : store.memberName(row.author_id);
 
-  // 메시지 한 개를 만든다. 같은 사람이 이어 말하면 이름을 생략한다
+  // 메시지 한 개를 만든다. 같은 사람이 이어 말하면 이름을 생략한다. 잡담으로 바뀌거나 돌아오면 새 묶음으로 시작한다
   function messageRow(row, previous) {
-    const joined = previous && previous.author_id === row.author_id && previous.character_id === row.character_id && Date.parse(row.created_at) - Date.parse(previous.created_at) < GROUP_GAP_MS;
-    const name = speakerName(row), text = make('p', { textContent: row.kind === 'action' ? `${name} ${row.body}` : row.body });
+    const joined = previous && previous.author_id === row.author_id && previous.character_id === row.character_id && (previous.kind === 'ooc') === (row.kind === 'ooc') && Date.parse(row.created_at) - Date.parse(previous.created_at) < GROUP_GAP_MS;
+    const name = speakerName(row), text = make('p', { textContent: row.body });
     if (row.edited_at) text.append(make('small', { textContent: ' (수정됨)' }));
     const mine = row.author_id === store.state.userId, tools = make('div', { className: 'tools' });
     if (mine && store.canPost(store.channelOf(row))) tools.append(make('button', { type: 'button', textContent: '수정', onclick: () => startEditing(row) }));

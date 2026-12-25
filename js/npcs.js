@@ -2,7 +2,7 @@
 // 등장인물(NPC): 키퍼는 만들고 바로 말하며, 플레이어는 만난 인물의 소개를 본다
 TRPG.npcs = (() => {
   const { byId, make, fillSelect, segments, signed, report, toast } = TRPG.util;
-  const { store, api, rules, monsters } = TRPG;
+  const { store, api, rules, monsters, statBlock } = TRPG;
   const ATTITUDES = { friendly: ['우호', '설득 같은 영향 판정에 유리'], indifferent: ['무관심', '영향 판정에 변화 없음'], hostile: ['적대', '영향 판정에 불리'] }, INFLUENCE_DC = 15;
   const TEXT_LIMITS = { name: 60, npcRole: 60, npcPlace: 60, npcIntro: 1000, species: 60, npcAge: 60, appearance: 1000, voice: 1000, goal: 1000, secret: 2500 };
   // 키퍼 전용 메모는 한 칸에 저장하고, 화면에서는 세 칸으로 나누어 보여 준다
@@ -14,11 +14,27 @@ TRPG.npcs = (() => {
     for (const line of notes.split('\n')) { const found = Object.entries(NOTE_LABELS).find(([, label]) => line.startsWith(label)); if (found) [now] = found; parts[now] += (parts[now] ? '\n' : '') + (found ? line.slice(found[1].length) : line); }
     return parts;
   }
-  const ATTACK_ROWS = 4;
+  const SHEET_ATTACKS = 6;
   // 견본 목록의 위쪽에 둘 사람형 몬스터의 영문 이름
   const SAMPLES = ['Commoner', 'Guard', 'Noble', 'Bandit', 'Bandit Captain', 'Cultist', 'Priest Acolyte', 'Priest', 'Scout', 'Spy', 'Tough', 'Warrior Infantry', 'Warrior Veteran', 'Knight', 'Mage', 'Assassin', 'Gladiator'];
   let secrets = new Map();
-  const secretOf = id => secrets.get(id) || { character_id: id, attitude: 'indifferent', notes: '' };
+  const secretOf = id => secrets.get(id) || { character_id: id, attitude: 'indifferent', notes: '', stat_block: {} };
+  // 키퍼만 보는 능력치표. 아직 적지 않았으면 시트의 공격과 능력치로 대신 채운다
+  function blockOf(id) {
+    const saved = secretOf(id).stat_block; if (statBlock.hasContent(saved)) return saved;
+    const data = store.state.characters.get(id)?.data ?? {}, abilities = Object.fromEntries(rules.ABILITIES.filter(({ key }) => rules.toNumber(data[key]) !== null).map(({ key }) => { const score = rules.toNumber(data[key]), modifier = Math.floor((score - 10) / 2); return [key, [score, modifier, rules.toNumber(data[key + 'Save']) ?? modifier]]; }));
+    const actions = Array.from({ length: SHEET_ATTACKS }, (_, row) => ['name', 'attack', 'damage'].map(part => String(data[`weapon${row}${part}`] ?? '').trim())).filter(parts => parts.some(Boolean)).map(([name, hit, damage]) => ({ kind: 'action', name: name || '공격', hit: rules.toNumber(hit) ?? 0, damage }));
+    return { ...(data.speed && { speed: data.speed }), abilities, skills: [], actions };
+  }
+  // 능력치표를 저장하고, 시트에서도 굴릴 수 있게 능력치와 공격을 맞춘다
+  async function saveBlock(id, block) { await saveSecret(id, { stat_block: block }); const patch = sheetPatch(block), character = store.state.characters.get(id); try { character.updated_at = await api.patchCharacter(id, patch); character.data = { ...character.data, ...patch }; } catch (error) { report('Npcs', error); } }
+  // 능력치표에서 시트에 옮길 값(능력치, 내성, 앞의 공격 6개)을 만든다
+  function sheetPatch(block) {
+    const attacks = statBlock.attacksOf(block), patch = {};
+    for (const { key } of rules.ABILITIES) { const [score, modifier, save] = block.abilities?.[key] || []; patch[key] = score === undefined ? '' : String(score); patch[key + 'Save'] = save === undefined || save === modifier ? '' : signed(save); }
+    for (let row = 0; row < SHEET_ATTACKS; row++) { const [name = '', hit, damage = ''] = attacks[row] || []; Object.assign(patch, { [`weapon${row}name`]: name, [`weapon${row}attack`]: hit === undefined ? '' : signed(hit), [`weapon${row}damage`]: damage }); }
+    return patch;
+  }
   const field = (label, control) => make('label', {}, make('span', { textContent: label }), control);
   // 룰에 따라 이 인물을 움직이는 데 필요한 DC를 구한다 (15와 지능 중 높은 값)
   const influenceDc = data => Math.max(INFLUENCE_DC, rules.toNumber(data.int) ?? 0);
@@ -109,27 +125,24 @@ TRPG.npcs = (() => {
     fillSelect(attitude, attitudeOptions(), secret.attitude);
     // 전투 수치: 견본을 고르면 칸이 채워지고, 직접 고칠 수도 있다
     const number = (key, label) => make('input', { inputMode: 'numeric', maxLength: 4, value: data[key] || '', ariaLabel: label, title: label, autocomplete: 'off' });
-    const combatNumbers = Object.fromEntries([['ac', '방어도'], ['hpMax', '최대 HP'], ['initiative', '우선권'], ['speed', '이동 속도']].map(([key, label]) => [key, number(key, label)]));
-    const abilities = Object.fromEntries(rules.ABILITIES.map(({ key, name }) => [key, number(key, name)])), numbers = { ...combatNumbers, ...abilities };
-    const attacks = Object.fromEntries(Array.from({ length: ATTACK_ROWS }, (_, row) => [['name', '공격 이름', row ? '' : '예: 단검', 40], ['attack', '명중', row ? '' : '+4', 4], ['damage', '피해', row ? '' : '1d4+2 관통', 40]].map(([part, label, placeholder, maxLength]) => [`weapon${row}${part}`, make('input', { value: data[`weapon${row}${part}`] || '', ariaLabel: `${label} ${row + 1}`, placeholder, maxLength, autocomplete: 'off' })])).flat());
-    const sample = sampleSelect(monster => {
-      if (!monster) return;
+    const combatNumbers = Object.fromEntries([['ac', '방어도'], ['hpMax', '최대 HP'], ['initiative', '우선권']].map(([key, label]) => [key, number(key, label)]));
+    const numbers = { ...combatNumbers }, blockForm = statBlock.editor(id ? blockOf(id) : {}); statBlock.load().catch(error => report('Npcs', error));
+    const sample = sampleSelect(async monster => {
+      if (!monster) return; try { await statBlock.load(); } catch (error) { report('Npcs', error); } const block = statBlock.find(monster.english); if (block) blockForm.fill(block);
       Object.assign(numbers.ac, { value: monster.ac }); numbers.hpMax.value = monster.hp; numbers.initiative.value = signed(monster.initiative);
-      for (let row = 0; row < ATTACK_ROWS; row++) { const [title = '', hit, damage = ''] = monster.attacks[row] || []; attacks[`weapon${row}name`].value = title; attacks[`weapon${row}attack`].value = hit === undefined ? '' : signed(hit); attacks[`weapon${row}damage`].value = damage; }
     });
     const boxes = controlsOf => make('div', { className: 'npcNumbers' }, ...Object.values(controlsOf).map(control => field(control.title, control)));
-    const combat = make('section', { className: 'makeGrid', id: 'npcCombat' }, make('div', {}, field('도감 수치 불러오기 (불러온 뒤 고칠 수 있음)', sample), boxes(combatNumbers)), make('div', {}, make('span', { className: 'cap', textContent: '능력치 점수 (10이 보통 사람)' }), boxes(abilities)));
-    const attackTable = make('div', { className: 'npcAttacks' }, ...['공격 이름', '명중', '피해'].map(text => make('span', { textContent: text })), ...Object.values(attacks));
+    const combat = make('section', { className: 'makeGrid', id: 'npcCombat' }, make('div', {}, field('도감 수치 불러오기 (불러온 뒤 고칠 수 있음)', sample), boxes(combatNumbers)), make('p', { className: 'cap', textContent: '불러오면 아래의 기술, 특성, 행동까지 함께 채워집니다. 줄은 원하는 만큼 더할 수 있고, 키퍼에게만 보입니다.' }));
     let created = null, touched = false;
     const form = make('form', { id: 'npcEditor', onsubmit: async event => {
       event.preventDefault(); if (!controls.name.value.trim()) return;
       const wrong = Object.values(numbers).find(control => control.value.trim() && rules.toNumber(control.value) === null); if (wrong) { toast(`${wrong.title}은(는) 숫자로 적어 주세요`); wrong.focus(); return; }
       submit.disabled = true;
       try {
-        const patch = { ...Object.fromEntries(Object.entries({ ...controls, ...numbers, ...attacks }).map(([key, control]) => [key, control.value.trim()])) };
+        const block = blockForm.read(), patch = { ...Object.fromEntries(Object.entries({ ...controls, ...numbers }).map(([key, control]) => [key, control.value.trim()])), speed: block.speed || '', ...sheetPatch(block) };
         // 최대 HP가 바뀌면 현재 HP도 가득 채운다
         if (patch.hpMax !== (data.hpMax || '')) patch.hp = patch.hpMax; else delete patch.hp;
-        const secretValues = { attitude: attitude.value, notes: joinNotes(Object.fromEntries(Object.entries(notes).map(([key, control]) => [key, control.value.trim()]))) };
+        const secretValues = { stat_block: block, attitude: attitude.value, notes: joinNotes(Object.fromEntries(Object.entries(notes).map(([key, control]) => [key, control.value.trim()]))) };
         // 사진만 실패해 다시 누른 경우 같은 인물을 또 만들지 않는다
         let saved = npc || created;
         if (!saved) saved = created = await create(Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== '')), hidden.checked, secretValues);
@@ -140,7 +153,7 @@ TRPG.npcs = (() => {
     } }, make('h2', { textContent: id ? '등장인물 고치기' : '등장인물 만들기' }),
       make('h3', { textContent: '누구인가 (모두에게 보임)' }), make('div', { className: 'makeGrid' }, field('이름', controls.name), field('역할', controls.npcRole), field('장소', controls.npcPlace), field('종족', controls.species), field('나이, 성별', controls.npcAge), field('사진', photo), field('외모', controls.appearance), field('소개', controls.npcIntro)),
       make('h3', { textContent: '연기와 비밀 (키퍼만 보임)' }), make('div', { className: 'makeGrid' }, field('태도', attitude), field('말투와 버릇', notes.voice), field('목적', notes.goal), field('비밀', notes.secret)), make('label', { className: 'tick' }, hidden, make('span', { textContent: '정체 숨기기 ("알 수 없는 인물"로 보임)' })),
-      make('h3', { textContent: '전투 수치 (싸우지 않는 인물이면 비워 둬도 됨)' }), combat, attackTable,
+      make('h3', { textContent: '전투 수치 (싸우지 않는 인물이면 비워 둬도 됨)' }), combat, blockForm.node,
       make('div', { className: 'actions' }, id && make('button', { type: 'button', className: 'plain danger', textContent: '삭제', onclick: () => remove(id) }), id && make('button', { type: 'button', className: 'plain', textContent: '전체 시트 열기', onclick: () => { byId('dialog').close(); TRPG.app.openSheet(id); } }), make('button', { type: 'button', className: 'plain', textContent: '취소', onclick: () => byId('dialog').close() }), submit));
     TRPG.dialogs.open(form); byId('dialog').classList.add('wide'); controls.name.focus();
     // 적던 내용이 Esc 한 번에 사라지지 않게 한다
@@ -153,5 +166,5 @@ TRPG.npcs = (() => {
     try { await api.deleteCharacter(npc); secrets.delete(id); TRPG.app.removeCharacter(id); toast('삭제했습니다'); } catch (error) { report('Npcs', error); }
   }
 
-  return { build, load, reset, paint, showProfile };
+  return { build, load, reset, paint, showProfile, blockOf, saveBlock };
 })();

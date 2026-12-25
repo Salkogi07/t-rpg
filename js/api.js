@@ -6,6 +6,7 @@ TRPG.api = (() => {
   // Supabase는 6자 미만을 받지 않으므로 앞에 고정 글자를 붙여 보낸다. supabase/functions/join 의 값과 같아야 한다
   const PASSWORD_PREFIX = 'trpg-';
   const AVATAR_BUCKET = 'avatars', AVATAR_SIZE = 512, AVATAR_INPUT_LIMIT = 20 * 1024 * 1024;
+  const MAP_BUCKET = 'maps', MAP_SIDE = 3000, MAP_INPUT_LIMIT = 40 * 1024 * 1024, MAP_UPLOAD_LIMIT = 8 * 1024 * 1024;
   let client = null;
 
   // 설정값을 검사하고, 잘못되었으면 이유를 돌려준다
@@ -33,16 +34,22 @@ TRPG.api = (() => {
 
   // 화면에 필요한 기본 데이터를 한 번에 읽는다
   async function loadAll() {
-    const [settings, profiles, characters, rolls, encounter, scenes] = await Promise.all([
+    const [settings, profiles, characters, rolls, encounter, scenes, shops, maps, requests] = await Promise.all([
       unwrap(from('settings').select('*').maybeSingle()),
       unwrap(from('profiles').select('*').order('created_at')),
       unwrap(from('characters').select('*').order('created_at')),
       unwrap(from('dice_rolls').select('*').order('id', { ascending: false }).limit(30)),
       unwrap(from('encounter').select('*').maybeSingle()),
-      unwrap(from('scenes').select('*').order('created_at')),
+      loadScenes(), loadShops(), loadMaps(), loadRequests(),
     ]);
-    return { settings, profiles, characters, rolls, encounter, scenes };
+    return { settings, profiles, characters, rolls, encounter, scenes, shops, maps, requests };
   }
+  const loadScenes = () => unwrap(from('scenes').select('*').order('created_at'));
+  const loadMaps = () => unwrap(from('maps').select('*').order('created_at'));
+  // 로그인하지 않은 사람은 참가 요청을 읽을 수 없으므로 묻지 않는다
+  const loadRequests = async () => TRPG.store.state.userId ? unwrap(from('combat_requests').select('*').order('created_at')) : [];
+  // 볼 수 있는 상점과 물품을 함께 읽는다. 닫힌 상점과 숨긴 물품은 서버가 보내지 않는다
+  async function loadShops() { const [shops, items] = await Promise.all([unwrap(from('shops').select('*').order('created_at')), unwrap(from('shop_items').select('*').order('created_at'))]); return { shops, items }; }
 
   // 조회나 삭제를 한 채널(전체, 개인, 장면)로 좁힌다
   function within(query, channelId) {
@@ -61,7 +68,7 @@ TRPG.api = (() => {
   // 표의 변경을 실시간으로 받는다
   function subscribe(onChange, onStatus) {
     const channel = client.channel('trpg-live');
-    for (const table of ['settings', 'profiles', 'characters', 'messages', 'dice_rolls', 'encounter', 'scenes'])
+    for (const table of ['settings', 'profiles', 'characters', 'messages', 'dice_rolls', 'encounter', 'scenes', 'live_revisions'])
       channel.on('postgres_changes', { event: '*', schema: 'public', table }, payload => onChange(table, payload));
     channel.subscribe(onStatus);
     return () => client.removeChannel(channel);
@@ -88,6 +95,23 @@ TRPG.api = (() => {
     const encode = type => new Promise(resolve => canvas.toBlob(resolve, type, 0.86));
     const webp = await encode('image/webp');
     return webp?.type === 'image/webp' ? webp : encode('image/jpeg');
+  }
+
+  // 지도를 비율 그대로 줄인다. 다시 그리는 과정에서 위치 정보(EXIF)도 제거된다
+  async function shrinkMap(file) {
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > MAP_INPUT_LIMIT) throw { code: '22023' };
+    const bitmap = await createImageBitmap(file), scale = Math.min(1, MAP_SIDE / Math.max(bitmap.width, bitmap.height)), canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext('2d'); context.fillStyle = '#ffffff'; context.fillRect(0, 0, canvas.width, canvas.height); context.drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close();
+    const encode = (type, quality) => new Promise(resolve => canvas.toBlob(resolve, type, quality));
+    for (const quality of [0.86, 0.7, 0.5]) { let blob = await encode('image/webp', quality); if (blob?.type !== 'image/webp') blob = await encode('image/jpeg', quality); if (blob && blob.size <= MAP_UPLOAD_LIMIT) return blob; }
+    throw { code: '22023' };
+  }
+  // 지도 파일을 비공개 저장소에 올리고 기록을 남긴다. 기록에 실패하면 파일도 지운다
+  async function addMap(file, values) {
+    const blob = await shrinkMap(file), path = `${crypto.randomUUID()}.${blob.type === 'image/webp' ? 'webp' : 'jpg'}`;
+    await unwrap(client.storage.from(MAP_BUCKET).upload(path, blob, { contentType: blob.type, cacheControl: '3600' }));
+    try { return await unwrap(from('maps').insert({ ...values, path }).select('*').single()); } catch (error) { await client.storage.from(MAP_BUCKET).remove([path]); throw error; }
   }
 
   // 프로필 사진을 올리고 캐릭터에 연결한 뒤 이전 사진을 지운다
@@ -125,6 +149,21 @@ TRPG.api = (() => {
     setStoryOpen: (target, open) => unwrap(client.rpc('set_story_open', { target, open })),
     saveScene: (id, values) => unwrap((id ? from('scenes').update(values).eq('id', id) : from('scenes').insert(values)).select('*').single()),
     deleteScene: id => unwrap(from('scenes').delete().eq('id', id).select('id').single()),
+    loadScenes, loadShops, loadMaps, loadRequests, addMap,
+    saveMap: (id, values) => unwrap(from('maps').update(values).eq('id', id).select('*').single()),
+    // 기록을 먼저 지워 더 보이지 않게 한 뒤 파일을 지운다
+    async deleteMap(map) { await unwrap(from('maps').delete().eq('id', map.id).select('id').single()); await client.storage.from(MAP_BUCKET).remove([map.path]); },
+    mapUrl: async (path, seconds) => (await unwrap(client.storage.from(MAP_BUCKET).createSignedUrl(path, seconds))).signedUrl,
+    saveShop: (id, values) => unwrap((id ? from('shops').update(values).eq('id', id) : from('shops').insert(values)).select('*').single()),
+    deleteShop: id => unwrap(from('shops').delete().eq('id', id).select('id').single()),
+    saveShopItem: (id, values) => unwrap((id ? from('shop_items').update(values).eq('id', id) : from('shop_items').insert(values)).select('*').single()),
+    deleteShopItem: id => unwrap(from('shop_items').delete().eq('id', id).select('id').single()),
+    buyItem: (item, character, quantity) => unwrap(client.rpc('buy_item', { p_item: item, p_character: character, p_quantity: quantity })),
+    sellItem: (shop, character, item, quantity) => unwrap(client.rpc('sell_item', { p_shop: shop, p_character: character, p_item: item, p_quantity: quantity })),
+    saveItem: (target, item) => unwrap(client.rpc('save_item', { target, item })),
+    removeItem: (target, itemId) => unwrap(client.rpc('remove_item', { target, item_id: itemId })),
+    requestJoin: target => unwrap(client.rpc('request_combat_join', { target })),
+    cancelRequest: target => unwrap(from('combat_requests').delete().eq('character_id', target).select('character_id')),
     loadNpcSecrets: () => unwrap(from('npc_secrets').select('*')),
     saveNpcSecret: values => unwrap(from('npc_secrets').upsert(values).select('*').single()),
     loadKeeperRoom: () => unwrap(from('keeper_room').select('*').single()),
