@@ -30,7 +30,7 @@ TRPG.shop = (() => {
   }
   function paintBody() {
     const hero = buyer(), managing = mode === 'shops'; byId('shopView').classList.toggle('managing', managing); byId('dockTitle').textContent = managing ? '상점 관리' : '아이템 도감';
-    byId('shopPurse').replaceChildren(...(hero && !managing ? [store.isAdmin() ? buyerSelect() : `${store.characterName(hero.id)}의 돈`, ' ', make('b', { className: 'coinText', textContent: inventory.purse(hero.data) })] : []));
+    byId('shopPurse').replaceChildren(...(hero && !managing ? [store.isAdmin() ? buyerSelect() : `${store.characterName(hero.id)}의 돈`, make('b', { className: 'coinText', textContent: inventory.purse(hero.data) })] : []));
     // 도감에서는 언제나 찾을 수 있고, 관리 화면에서는 상점이 하나라도 있을 때만 찾는다
     byId('shopSearch').hidden = managing && !store.state.shops.size;
     byId('shopSearch').placeholder = mode === 'codex' ? '이름, 영어, 속성, 효과로 찾기 (예: 투척, 은신 불리, rope)' : '이 상점에서 찾기';
@@ -71,7 +71,7 @@ TRPG.shop = (() => {
     const term = name => button(name, () => { const same = !help.hidden && help.dataset.term === name; help.hidden = same; help.dataset.term = name; help.replaceChildren(make('b', { textContent: name }), ' ' + catalog.TERMS[name]); }, 'term');
     const sellers = [...store.state.shopItems.values()].filter(goods => goods.catalog_id === item.id && !goods.is_hidden && store.state.shops.get(goods.shop_id)?.is_open);
     return make('article', { className: 'itemCard' }, make('h2', { textContent: item.name }), make('p', { className: 'cap', textContent: [item.english, catalog.CATEGORIES[item.category], catalog.GROUPS[item.group], item.aliases.length && `다른 이름: ${item.aliases.join(', ')}`].filter(Boolean).join(' · ') }), make('div', { className: 'factGrid' }, ...[...item.facts, ['값', money(item.price)], ...(item.category === 'service' ? [] : [['무게', weightText(item.weight)]])].map(fact)),
-      item.terms.length > 0 && make('div', { className: 'terms' }, ...item.terms.map(term)), help, item.text && make('p', { textContent: item.text }), hero && fitNote(hero, item), sellers.length > 0 && make('p', {}, '지금 파는 곳 ', ...sellers.map(goods => button(store.state.shops.get(goods.shop_id).name, () => openGoods(goods), 'plain'))),
+      item.terms.length > 0 && make('div', { className: 'terms' }, ...item.terms.map(term)), help, item.text && make('p', { textContent: item.text }), hero && fitNote(hero, item), sellers.length > 0 && make('p', { className: 'sellerRow' }, '지금 파는 곳', ...sellers.map(goods => button(store.state.shops.get(goods.shop_id).name, () => openGoods(goods), 'plain'))),
       make('div', { className: 'actions' }, button('채팅에 올리기', () => TRPG.chat.share(`[물품] ${item.name} (${money(item.price)}, ${weightText(item.weight)})\n${summary(item)}`), 'plain'), hero && !owned && item.category !== 'service' && button('내 장비에 적기', () => inventory.edit(hero.id, null, { name: item.name, quantity: 1, weight: item.weight, price: item.price, equipped: false, note: summary(item).slice(0, 1000), catalogId: item.id }), 'plain'), store.isAdmin() && item.category !== 'service' && button('상점에 넣기', () => editGoods(null, item), 'gold')));
   }
   // 이 캐릭터가 물품을 제대로 쓸 수 있는지 시트의 내용으로 알려 준다
