@@ -5,6 +5,7 @@ D&D 5e(2024) 파티가 채팅으로 함께 진행하는 웹 앱임. 정적 파�
 - 접속: https://salkogi07.github.io/t-rpg/
 - 가입: 키퍼가 보낸 초대 링크로만 할 수 있음
 - `js/config.js`의 키는 브라우저 공개용(publishable) 키임. secret 키나 service_role 키는 절대 올리지 않음
+- 배포 전: css나 js를 고쳤으면 `node tools/stamp-version.mjs`를 실행한 뒤 올림. 주소에 버전이 붙어 브라우저에 남은 옛 파일이 쓰이지 않음
 
 ## 저작권 표시
 

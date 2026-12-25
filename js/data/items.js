@@ -113,7 +113,9 @@ TRPG.catalog = (() => {
     { names: ['Ammunition'], has: item => item.group === 'ammo' }
   ];
   for (const item of list) item.families = FAMILIES.filter(family => family.has(item)).flatMap(family => family.names);
-  for (const item of list) item.search = [item.name, ...item.aliases, ...item.families, item.english, CATEGORIES[item.category], GROUPS[item.group], item.text, ...item.terms, ...item.facts.flat()].join(' ').toLowerCase();
+  // 띄어쓰기 없이 적어도 찾아지도록 붙여 쓴 이름도 넣는다
+  const joinedNames = item => [item.name, ...item.aliases, ...item.families, item.english].map(name => name.replace(/\s+/g, ''));
+  for (const item of list) item.search = [item.name, ...item.aliases, ...item.families, item.english, CATEGORIES[item.category], GROUPS[item.group], item.text, ...item.terms, ...item.facts.flat(), ...joinedNames(item)].join(' ').toLowerCase();
   const byId = new Map(list.map(item => [item.id, item]));
 
   return { CATEGORIES, GROUPS, TERMS, list, find: id => byId.get(id) ?? null };

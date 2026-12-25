@@ -38,6 +38,12 @@ TRPG.shop = (() => {
   }
   // 찾는 말을 낱말로 나눈다. 원서처럼 "Lantern, Hooded"로 적거나 둥근 따옴표를 써도 찾아지게 한다
   const splitWords = text => text.toLowerCase().replaceAll('’', "'").split(/[\s,()]+/).filter(Boolean);
+  // 찾는 말과 고른 조건에 맞는 것을 고른다. 조건 때문에 하나도 안 나오면 조건을 빼고 찾은 것을 보여 준다
+  function searchList(list, isWanted, isInFilter, isSearching) {
+    const wanted = list.filter(isWanted), inFilter = wanted.filter(isInFilter), widened = isSearching && !inFilter.length && wanted.length > 0;
+    return { found: widened ? wanted : inFilter, widened };
+  }
+  const widenedNote = () => make('p', { className: 'widenedNote', textContent: '고른 분류나 돈 조건에는 없어서 전체에서 찾았습니다.' });
   const words = () => splitWords(byId('shopSearch').value);
   const chips = (options, now, onPick) => make('div', { className: 'chips' }, ...options.map(([key, name]) => { const chip = button(name, () => onPick(key), 'chipPick'); chip.setAttribute('aria-pressed', key === now); return chip; }));
 
@@ -48,8 +54,9 @@ TRPG.shop = (() => {
     fillSelect(sorter, Object.entries(SORTS).map(([key, [name]]) => [key, name]), sort);
     const groups = [...new Set(catalog.list.filter(item => item.category === category).map(item => item.group))];
     byId('shopFilters').replaceChildren(doors(), chips([['all', '전체'], ...Object.entries(catalog.CATEGORIES)], category, key => { category = key; group = 'all'; shown = PAGE_SIZE; paintBody(); }), groups.length > 1 && chips([['all', '모두'], ...groups.map(key => [key, catalog.GROUPS[key]])], group, key => { group = key; shown = PAGE_SIZE; paintBody(); }) || '', make('div', { className: 'chips' }, sorter, hero && make('label', { className: 'tick' }, limit, make('span', { textContent: '이 돈으로 살 수 있는 것만' })) || ''));
-    const query = words(), budget = hero ? rules.wealth(hero.data) : 0, found = catalog.list.filter(item => (category === 'all' || item.category === category) && (group === 'all' || item.group === group) && (!affordable || item.price <= budget) && query.every(word => item.search.includes(word))).sort((SORTS[sort] || SORTS.cheap)[1]);
-    byId('shopList').replaceChildren(make('p', { className: 'cap', textContent: `${found.length}개` }), ...found.slice(0, shown).map(item => itemRow(item.name, item.english, summary(item), item.price, item.weight, item.id === pickedItem, () => { pickedItem = item.id; paintBody(); showDetail(); })), ...(found.length > shown ? [button('더 보기', () => { shown += PAGE_SIZE; paintBody(); }, 'plain')] : []), ...(found.length ? [] : [make('p', { textContent: '찾는 물품이 없습니다. 다른 낱말로 찾아 보세요.' })]));
+    const query = words(), budget = hero ? rules.wealth(hero.data) : 0, { found, widened } = searchList(catalog.list, item => query.every(word => item.search.includes(word)), item => (category === 'all' || item.category === category) && (group === 'all' || item.group === group) && (!affordable || item.price <= budget), query.length > 0);
+    found.sort((SORTS[sort] || SORTS.cheap)[1]);
+    byId('shopList').replaceChildren(make('p', { className: 'cap', textContent: `${found.length}개` }), widened ? widenedNote() : '', ...found.slice(0, shown).map(item => itemRow(item.name, item.english, summary(item), item.price, item.weight, item.id === pickedItem, () => { pickedItem = item.id; paintBody(); showDetail(); })), ...(found.length > shown ? [button('더 보기', () => { shown += PAGE_SIZE; paintBody(); }, 'plain')] : []), ...(found.length ? [] : [make('p', { textContent: '찾는 물품이 없습니다. 다른 낱말로 찾아 보세요.' })]));
     const item = catalog.find(pickedItem); byId('shopDetail').replaceChildren(item ? itemCard(item, hero) : make('p', { className: 'cap', textContent: '물품을 누르면 자세한 정보가 여기에 나옵니다.' }));
   }
   // 플레이어에게 상점이 열렸는지 알려 준다. 열린 상점이 있으면 들어가는 버튼을 붙인다
@@ -121,12 +128,12 @@ TRPG.shop = (() => {
     const shops = [...store.state.shops.values()]; if (!store.state.shops.has(shopId)) shopId = shops[0]?.id ?? null;
     const shop = store.state.shops.get(shopId); byId('shopDetail').replaceChildren();
     if (!shop) { byId('shopFilters').replaceChildren(); byId('shopList').replaceChildren(make('div', { className: 'shopEmpty' }, make('b', { textContent: '아직 상점이 없습니다' }), make('p', { textContent: '만든 상점은 열기 전까지 플레이어에게 보이지 않습니다.' }), button('상점 만들기', () => editShop(null), 'gold'))); return; }
-    const all = goodsIn(shop.id), refresh = () => { shown = PAGE_SIZE; paintBody(); }, found = applyFilter(all, manageFilter).filter(goods => matches(goods, words())).sort(byKind);
+    const all = goodsIn(shop.id), refresh = () => { shown = PAGE_SIZE; paintBody(); }, inFilter = new Set(applyFilter(all, manageFilter)), { found, widened } = searchList(all, goods => matches(goods, words()), goods => inFilter.has(goods), words().length > 0); found.sort(byKind);
     byId('shopFilters').replaceChildren(make('div', { className: 'shopPick' }, chips(shops.map(({ id, name }) => [id, name]), shopId, key => { shopId = key; refresh(); }), button('새 상점', () => editShop(null), 'plain')),
       make('section', { className: 'shopCard' + (shop.is_open ? ' isOpen' : '') }, make('div', { className: 'shopState' }, make('h2', { textContent: shop.name }), make('span', { className: 'stateBadge', textContent: shop.is_open ? '열림' : '닫힘' }), make('p', { className: 'cap', textContent: [`물품 ${all.length}개`, `팔 때 정가의 ${shop.sell_percent}%`, shop.note].filter(Boolean).join(' · ') })),
         make('div', { className: 'actions' }, button(shop.is_open ? '채팅에 다시 알리기' : '상점 열고 채팅에 알리기', () => announce(shop), 'gold'), shop.is_open && button('상점 닫기', () => changeShop(shop, { is_open: false }), 'plain'), button(shop.is_open ? '들어가기' : '미리 보기', () => TRPG.storefront.enter(shop.id), 'plain'), button('설정', () => editShop(shop), 'plain'))),
       make('div', { className: 'shopStock' }, make('h3', { textContent: '진열한 물품' }), make('div', { className: 'actions' }, button('하나 추가', () => editGoods(null), 'plain'), button('가격으로 한 번에 담기', () => fillByPrice(shop), 'plain'))), all.length ? filterBar(all, manageFilter, refresh) : '');
-    byId('shopList').replaceChildren(...sections(found.slice(0, shown), stockRow, 'stockRows'), found.length > shown ? button('더 보기', () => { shown += PAGE_SIZE; paintBody(); }, 'plain') : '', found.length ? '' : make('div', { className: 'shopEmpty' }, make('p', { textContent: all.length ? '찾는 물품이 없습니다.' : '아직 물품이 없습니다. 하나씩 넣거나, 가격을 정해 한 번에 담아 주세요.' })));
+    byId('shopList').replaceChildren(widened ? widenedNote() : '', ...sections(found.slice(0, shown), stockRow, 'stockRows'), found.length > shown ? button('더 보기', () => { shown += PAGE_SIZE; paintBody(); }, 'plain') : '', found.length ? '' : make('div', { className: 'shopEmpty' }, make('p', { textContent: all.length ? '찾는 물품이 없습니다.' : '아직 물품이 없습니다. 하나씩 넣거나, 가격을 정해 한 번에 담아 주세요.' })));
   }
   // 관리 목록의 한 줄: 이름, 재고, 가격
   function stockRow(goods) { const row = button('', () => editGoods(goods), 'stockRow' + (goods.is_hidden ? ' isHidden' : '')); row.title = '눌러서 고치기'; row.append(make('b', { textContent: goods.name }), make('span', { className: goods.stock === 0 ? 'soldOut' : '', textContent: goods.is_hidden ? '숨김' : stockText(goods) }), make('span', { className: 'goodsPrice', textContent: money(goods.price) })); return row; }
@@ -248,5 +255,5 @@ TRPG.shop = (() => {
   // 로그인한 사람이 바뀌면 고른 것을 비운다
   function reset() { shopId = pickedItem = buyerId = null; byId('shopList').replaceChildren(); byId('shopDetail').replaceChildren(); }
 
-  return { SORTS, build, paint, reload, apply, reset, openCodex, showItem, findByName, peek, summary, itemCard, buyer, buyerSelect, goodsIn, matches, applyFilter, filterBar, sections, byKind, detailOf, stockText, buyBar, sellList, splitWords };
+  return { SORTS, build, paint, reload, apply, reset, openCodex, showItem, findByName, peek, summary, itemCard, buyer, buyerSelect, goodsIn, matches, applyFilter, filterBar, sections, byKind, detailOf, stockText, buyBar, sellList, splitWords, searchList, widenedNote };
 })();

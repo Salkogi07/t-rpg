@@ -66,9 +66,11 @@ TRPG.util = (() => {
   };
 
   const loading = new Map();
+  // 나중에 불러오는 파일에도 화면과 같은 버전을 붙인다
+  const withVersion = path => { const version = document.querySelector('meta[name=app-version]')?.content; return version ? `${path}?v=${version}` : path; };
   // 필요할 때만 쓰는 자료 파일을 한 번만 불러온다. 실패하면 다음에 다시 시도한다
   function loadScript(path) {
-    if (!loading.has(path)) loading.set(path, new Promise((resolve, reject) => document.head.append(make('script', { src: path, onload: resolve, onerror: () => { loading.delete(path); reject(new Error('fetch failed: ' + path)); } }))));
+    if (!loading.has(path)) loading.set(path, new Promise((resolve, reject) => document.head.append(make('script', { src: withVersion(path), onload: resolve, onerror: () => { loading.delete(path); reject(new Error('fetch failed: ' + path)); } }))));
     return loading.get(path);
   }
 
