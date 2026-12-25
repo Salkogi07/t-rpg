@@ -235,7 +235,7 @@ TRPG.chat = (() => {
       const line = value => value.startsWith('▶') || value.startsWith('■') ? make('p', { className: value.startsWith('▶') ? 'turnLine' : 'roundLine', textContent: value.replace(/^■ /, '') }) : combatLine(value);
       return make('article', { className: 'message combatLog' }, ...row.body.slice(TRPG.combatLog.PREFIX.length).split('\n').map(line), store.isAdmin() && make('div', { className: 'tools' }, make('button', { type: 'button', textContent: '삭제', onclick: () => remove(row) })));
     }
-    if (row.kind === 'narration') return make('article', { className: 'message narration' }, text, requestedRoll(row), tools);
+    if (row.kind === 'narration') return make('article', { className: 'message narration' }, text, TRPG.storefront.noticeButton(row) ?? requestedRoll(row), tools);
     return make('article', { className: `message ${row.kind}${joined ? ' joined' : ''}` }, joined ? make('time', { textContent: clock(row) }) : avatarOf(row.character_id, name),
       make('div', { className: 'content' }, !joined && make('header', {}, make('b', { textContent: name }), row.character_id && make('small', { textContent: store.isNpc(row.character_id) ? store.state.characters.get(row.character_id).data.npcRole || '등장인물' : store.memberName(row.author_id) }), row.kind === 'ooc' && make('small', { className: 'tag', textContent: '잡담' }), make('time', { textContent: clock(row) })), text), tools);
   }

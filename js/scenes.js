@@ -35,8 +35,8 @@ TRPG.scenes = (() => {
   function openForm({ scene = null, parent = store.state.scenes.get(scene?.parent_id) ?? null } = {}) {
     const players = [...store.state.profiles.values()].filter(profile => profile.role === 'player' && (!parent || parent.members.includes(profile.id))), kind = parent ? '소장' : '장';
     const picked = new Set(scene ? scene.members : parent ? [] : players.map(({ id }) => id)), previous = !scene && !parent ? chapters().filter(item => !item.is_closed)[0] : null;
-    const name = make('input', { id: 'sceneName', maxLength: NAME_LIMIT, required: true, autocomplete: 'off', value: scene?.name ?? nextName(parent) }), first = make('textarea', { id: 'sceneFirst', maxLength: 2000, rows: 2, placeholder: '예: 골목 끝에서 발소리가 멈춘다.' });
-    const open = make('input', { type: 'checkbox', id: 'sceneOpen', checked: scene?.is_open ?? false }), finish = make('input', { type: 'checkbox', id: 'sceneFinish' }), members = make('div', { id: 'sceneMembers', className: 'chips' }), note = make('small', { className: 'cap' }), submit = make('button', { id: 'sceneSave', textContent: scene ? '저장' : '만들고 들어가기' });
+    const name = make('input', { id: 'sceneName', maxLength: NAME_LIMIT, required: true, autocomplete: 'off', value: scene?.name ?? nextName(parent) });
+    const open = make('input', { type: 'checkbox', id: 'sceneOpen', checked: scene?.is_open ?? true }), finish = make('input', { type: 'checkbox', id: 'sceneFinish' }), members = make('div', { id: 'sceneMembers', className: 'chips' }), note = make('small', { className: 'cap' }), submit = make('button', { id: 'sceneSave', textContent: scene ? '저장' : '만들고 들어가기' });
     const field = (label, control) => make('label', {}, make('span', { textContent: label }), control), tick = (control, text) => make('label', { className: 'tick' }, control, make('span', { textContent: text }));
     // 참가자는 눌러서 넣고 뺀다. 캐릭터 이름을 앞에 보여 준다
     function paintMembers() {
@@ -54,12 +54,11 @@ TRPG.scenes = (() => {
         if (parent) setFolded(parent.id, false);
         TRPG.app.openChannel(saved.id); TRPG.app.showChat(); toast(`${title}을(를) 만들었습니다. 참가자의 목록에 바로 나타납니다`);
         if (previous && finish.checked) await change(previous.id, { is_closed: true });
-        if (first.value.trim()) await TRPG.keeper.post(first.value.trim(), saved.id);
       } catch (error) { submit.disabled = false; report('Scenes', error); }
     }
     paintMembers();
     TRPG.dialogs.open(make('h2', { textContent: scene ? `${kind} 설정` : parent ? `${parent.name}에 소장 만들기` : '새 장 만들기' }), make('form', { id: 'sceneForm', onsubmit: save }, field('이름', name), make('div', {}, make('span', { className: 'cap', textContent: '참가자' }), members, note),
-      make('details', { open: !!scene }, make('summary', { textContent: scene ? '공개 범위' : '더 정하기 (첫 지문, 공개 범위)' }), !scene && field('첫 지문. 만들면 바로 올라갑니다', first), tick(open, '참가하지 않은 사람도 읽을 수 있게 공개')), previous && tick(finish, `"${previous.name}" 끝내기 (읽기만 가능해집니다)`),
+      tick(open, '참가하지 않은 사람도 읽을 수 있게 공개'), previous && tick(finish, `"${previous.name}" 끝내기 (읽기만 가능해집니다)`),
       make('div', { className: 'actions' }, scene && button('삭제', () => remove(scene), 'plain danger'), scene && button(scene.is_closed ? '다시 열기' : '끝내기', () => { byId('dialog').close(); change(scene.id, { is_closed: !scene.is_closed }); }), button('취소', () => byId('dialog').close()), submit)));
     name.focus(); name.select();
   }
