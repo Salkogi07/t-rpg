@@ -74,7 +74,7 @@ TRPG.app = (() => {
   let dockBeforeStore = null;
   function enterStore(id) {
     if (!state.storeId) dockBeforeStore = state.dock; if (state.dock === 'sheet') TRPG.sheet.saveAll();
-    state.storeId = id; state.dock = NARROW.matches ? null : 'shop'; byId('dock').scrollTop = byId('storeView').scrollTop = 0; paint();
+    state.storeId = id; state.dock = NARROW.matches ? null : 'shop'; byId('dock').scrollTop = byId('storeScroll').scrollTop = 0; paint();
   }
   // 상점에서 나와 채팅과 전에 열어 둔 도구로 돌아간다
   function leaveStore() {
