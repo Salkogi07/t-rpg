@@ -3,7 +3,7 @@
 TRPG.shop = (() => {
   const { byId, make, fillSelect, segments, money, priceField, pounds, report, toast, remember } = TRPG.util, { store, api, rules, catalog, inventory } = TRPG;
   const PAGE_SIZE = 40, SHOP_NAME_LIMIT = 60, GOLD = 100, STOCK_LIMIT = 9999, PRICE_PRESETS = [20, 200, 2000], SORTS = { name: ['이름순', (a, b) => a.name.localeCompare(b.name, 'ko')], cheap: ['가격 낮은 순', (a, b) => a.price - b.price], costly: ['가격 높은 순', (a, b) => b.price - a.price], light: ['가벼운 순', (a, b) => a.weight - b.weight] };
-  let mode = 'shops', category = 'all', group = 'all', shown = PAGE_SIZE, pickedItem = null, shopId = null, buyerId = null, manageFilter = { category: 'all', group: 'all' };
+  let mode = 'codex', category = 'all', group = 'all', shown = PAGE_SIZE, pickedItem = null, shopId = null, buyerId = null, manageFilter = { category: 'all', group: 'all' };
   const button = (text, onclick, className = '') => make('button', { type: 'button', textContent: text, onclick, className });
   const weightText = weight => weight ? pounds(weight) : '무게 없음';
   // 물품 정보를 한 줄로 줄인다
@@ -18,7 +18,7 @@ TRPG.shop = (() => {
     const refresh = () => { shown = PAGE_SIZE; paintBody(); };
     byId('shopView').append(make('div', { className: 'shopTop' }, make('div', { id: 'shopMode', className: 'segments', role: 'group', ariaLabel: '상점 화면 나누기' }), make('input', { type: 'search', id: 'shopSearch', ariaLabel: '물품 찾기', oninput: refresh })),
       make('p', { id: 'shopPurse' }), make('div', { id: 'shopFilters' }), make('div', { className: 'shopBody' }, make('div', { id: 'shopList' }), make('aside', { id: 'shopDetail', ariaLabel: '물품 정보' })));
-    segments(byId('shopMode'), [['shops', '상점 관리'], ['codex', '아이템 도감']], mode, value => { mode = value; byId('shopSearch').value = ''; pickedItem = null; refresh(); });
+    segments(byId('shopMode'), [['codex', '아이템 도감'], ['shops', '상점 관리']], mode, value => { mode = value; byId('shopSearch').value = ''; pickedItem = null; refresh(); });
   }
   // 상점 화면을 다시 그린다. 입력 중이면 그대로 둔다
   function paint() {
@@ -29,7 +29,7 @@ TRPG.shop = (() => {
     paintBody();
   }
   function paintBody() {
-    const hero = buyer(), managing = mode === 'shops'; byId('shopView').classList.toggle('managing', managing);
+    const hero = buyer(), managing = mode === 'shops'; byId('shopView').classList.toggle('managing', managing); byId('dockTitle').textContent = managing ? '상점 관리' : '아이템 도감';
     byId('shopPurse').replaceChildren(...(hero && !managing ? [store.isAdmin() ? buyerSelect() : `${store.characterName(hero.id)}의 돈`, ' ', make('b', { className: 'coinText', textContent: inventory.purse(hero.data) })] : []));
     byId('shopSearch').placeholder = mode === 'codex' ? '이름, 영어, 속성, 효과로 찾기 (예: 투척, 은신 불리, rope)' : '이 상점에서 찾기';
     if (mode === 'codex') paintCodex(hero); else paintShop();
@@ -52,7 +52,9 @@ TRPG.shop = (() => {
   function doors() {
     if (store.isAdmin()) return ''; const open = [...store.state.shops.values()].filter(shop => shop.is_open), inside = store.state.storeId;
     if (!open.length) return make('p', { className: 'shopDoor', textContent: '상점은 지금 닫혀 있습니다. 키퍼가 열면 들어갈 수 있고, 아이템 정보는 언제든 볼 수 있습니다.' });
-    return inside ? '' : make('div', { className: 'shopDoor' }, make('span', { textContent: '열린 상점' }), ...open.map(shop => button(`${shop.name} 들어가기`, () => TRPG.storefront.enter(shop.id), 'gold')));
+    // 좁은 화면에서는 상점과 도감이 번갈아 나오므로 돌아가는 버튼을 붙인다
+    if (inside) return TRPG.app.isNarrow() ? make('div', { className: 'shopDoor' }, button('상점으로 돌아가기', () => TRPG.app.openDock(null), 'gold')) : '';
+    return make('div', { className: 'shopDoor' }, make('span', { textContent: '열린 상점' }), ...open.map(shop => button(`${shop.name} 들어가기`, () => TRPG.storefront.enter(shop.id), 'gold')));
   }
   // 목록 한 줄을 만든다. 줄 전체를 눌러 고를 수 있다
   function itemRow(name, english, text, price, weight, selected, onPick, extra = null) {
@@ -166,7 +168,7 @@ TRPG.shop = (() => {
     TRPG.dialogs.open(make('form', { onsubmit: async event => {
       event.preventDefault(); event.submitter.disabled = true;
       try { if (!shop.is_open && !await changeShop(shop, { is_open: true })) { event.submitter.disabled = false; return; } await TRPG.keeper.post(TRPG.storefront.noticeText(shop.name, moving.checked), place.value || null); byId('dialog').close(); toast('상점을 열고 채팅에 알렸습니다'); } catch (error) { event.submitter.disabled = false; report('Shop', error); }
-    } }, make('h2', { textContent: `${shop.name} 열기` }), goodsIn(shop.id).length ? '' : make('p', { className: 'warnText', textContent: '아직 물품이 없는 상점입니다.' }), make('label', {}, make('span', { textContent: '알릴 곳' }), place), make('label', { className: 'tick' }, moving, make('span', { textContent: '보고 있는 사람의 화면을 상점으로 바로 옮기기' })), make('p', { className: 'cap', textContent: '글을 쓰고 있던 사람은 옮기지 않고, 채팅의 버튼으로 들어갑니다. 열린 상점은 플레이어의 상점 탭에서도 들어갈 수 있습니다.' }),
+    } }, make('h2', { textContent: `${shop.name} 열기` }), goodsIn(shop.id).length ? '' : make('p', { className: 'warnText', textContent: '아직 물품이 없는 상점입니다.' }), make('label', {}, make('span', { textContent: '알릴 곳' }), place), make('label', { className: 'tick' }, moving, make('span', { textContent: '보고 있는 사람의 화면을 상점으로 바로 옮기기' })), make('p', { className: 'cap', textContent: '글을 쓰고 있던 사람은 옮기지 않고, 채팅의 버튼으로 들어갑니다. 열린 상점은 플레이어의 아이템 도감에서도 들어갈 수 있습니다.' }),
       make('div', { className: 'actions' }, button('취소', () => byId('dialog').close(), 'plain'), make('button', { textContent: '열고 알리기' }))));
   }
   // 도감에서 가격과 종류가 맞는 물품을 한꺼번에 담는다. 담은 뒤에는 하나씩 고칠 수 있다

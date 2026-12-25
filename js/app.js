@@ -3,7 +3,7 @@
 TRPG.app = (() => {
   const { byId, make, report, remember } = TRPG.util;
   const { store, api } = TRPG, { state } = store;
-  const DOCK_NAMES = { dice: '주사위', sheet: '캐릭터 시트', keeper: '키퍼 진행', rules: '룰과 자료', npcs: '등장인물', shop: '상점과 아이템', maps: '지도' }, MORE_DOCKS = ['npcs', 'maps', 'rules'], NARROW = matchMedia('(max-width:900px)'), FRESH_ROLL_MS = 20000, RETRY_MS = 5000, REVISION_DELAY_MS = 150;
+  const DOCK_NAMES = { dice: '주사위', sheet: '캐릭터 시트', keeper: '키퍼 진행', rules: '룰과 자료', npcs: '등장인물', shop: '아이템 도감', maps: '지도' }, MORE_DOCKS = ['npcs', 'maps', 'rules'], NARROW = matchMedia('(max-width:900px)'), FRESH_ROLL_MS = 20000, RETRY_MS = 5000, REVISION_DELAY_MS = 150;
   const ROLE_VIEWS = { owner: ['관리자 화면', 'keeper'], admin: ['키퍼 화면', 'keeper'], player: ['플레이어 화면', 'sheet'], viewer: ['열람 화면', 'dice'] };
   let rulesView = null, paintedRole, stopLive = null, ready = false, session = 0;
 
@@ -65,7 +65,7 @@ TRPG.app = (() => {
     if (dock === 'rules') rulesView.open();
     byId('openMore').setAttribute('aria-pressed', MORE_DOCKS.includes(dock)); byId('openMore').textContent = MORE_DOCKS.includes(dock) ? DOCK_NAMES[dock] : '더보기';
     document.querySelectorAll('[data-dock-toggle]').forEach(button => button.setAttribute('aria-pressed', button.dataset.dockToggle === dock));
-    document.querySelectorAll('[data-go]').forEach(button => button.setAttribute('aria-pressed', button.dataset.go === (dock || (state.storeId ? 'shop' : ''))));
+    document.querySelectorAll('[data-go]').forEach(button => button.setAttribute('aria-pressed', button.dataset.go === (dock || (state.storeId ? null : ''))));
     // 키퍼는 자기 시트가 없으므로 시트 버튼 대신 진행 버튼을 쓴다
     for (const button of document.querySelectorAll('[data-dock-toggle=sheet],[data-go=sheet]')) { button.hidden = store.isAdmin(); button.textContent = myHeroId() ? '내 시트' : '시트'; }
     for (const button of document.querySelectorAll('[data-dock-toggle=keeper],[data-go=keeper]')) button.hidden = !store.isAdmin();
