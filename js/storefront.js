@@ -32,7 +32,7 @@ TRPG.storefront = (() => {
   function paintPurse(hero) { byId('storePurse').replaceChildren(...(hero ? [store.isAdmin() ? shop.buyerSelect() : make('span', { textContent: store.characterName(hero.id) }), make('b', { className: 'coinText', textContent: inventory.purse(hero.data) })] : [])); byId('storeSide').hidden = !hero; if (!hero) side = 'buy'; }
   // 분류, 찾는 말, 정렬에 맞는 물품을 카드로 늘어놓는다
   function paintGoods() {
-    const open = current(); if (!open) return; const hero = shop.buyer(), words = byId('storeSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean), affordable = !!hero && remember.get('shopAffordable', false), budget = hero ? rules.wealth(hero.data) : Infinity;
+    const open = current(); if (!open) return; const hero = shop.buyer(), words = shop.splitWords(byId('storeSearch').value), affordable = !!hero && remember.get('shopAffordable', false), budget = hero ? rules.wealth(hero.data) : Infinity;
     paintPurse(hero); byId('storeTools').hidden = side === 'sell'; if (side === 'sell') { byId('storeList').replaceChildren(...shop.sellList(open, hero)); return; }
     const all = shop.goodsIn(open.id).filter(goods => !goods.is_hidden), limit = make('input', { type: 'checkbox', checked: affordable, onchange: event => { remember.set('shopAffordable', event.target.checked); paintGoods(); } });
     const sort = byId('storeSort').value, found = shop.applyFilter(all, filter).filter(goods => (!affordable || goods.price <= budget) && shop.matches(goods, words)).sort((SORTS[sort] ?? SORTS.kind)[1]), list = found.slice(0, shown), draw = goods => goodsCard(goods, budget);

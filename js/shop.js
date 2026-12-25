@@ -36,7 +36,9 @@ TRPG.shop = (() => {
     byId('shopSearch').placeholder = mode === 'codex' ? '이름, 영어, 속성, 효과로 찾기 (예: 투척, 은신 불리, rope)' : '이 상점에서 찾기';
     if (mode === 'codex') paintCodex(hero); else paintShop();
   }
-  const words = () => byId('shopSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  // 찾는 말을 낱말로 나눈다. 원서처럼 "Lantern, Hooded"로 적거나 둥근 따옴표를 써도 찾아지게 한다
+  const splitWords = text => text.toLowerCase().replaceAll('’', "'").split(/[\s,()]+/).filter(Boolean);
+  const words = () => splitWords(byId('shopSearch').value);
   const chips = (options, now, onPick) => make('div', { className: 'chips' }, ...options.map(([key, name]) => { const chip = button(name, () => onPick(key), 'chipPick'); chip.setAttribute('aria-pressed', key === now); return chip; }));
 
   // ---------- 아이템 도감 ----------
@@ -70,7 +72,7 @@ TRPG.shop = (() => {
     const help = make('p', { className: 'termHelp', hidden: true }), fact = ([name, value]) => make('div', {}, make('span', { textContent: name }), make('b', { textContent: value }));
     const term = name => button(name, () => { const same = !help.hidden && help.dataset.term === name; help.hidden = same; help.dataset.term = name; help.replaceChildren(make('b', { textContent: name }), ' ' + catalog.TERMS[name]); }, 'term');
     const sellers = [...store.state.shopItems.values()].filter(goods => goods.catalog_id === item.id && !goods.is_hidden && store.state.shops.get(goods.shop_id)?.is_open);
-    return make('article', { className: 'itemCard' }, make('h2', { textContent: item.name }), make('p', { className: 'cap', textContent: [item.english, catalog.CATEGORIES[item.category], catalog.GROUPS[item.group], item.aliases.length && `다른 이름: ${item.aliases.join(', ')}`].filter(Boolean).join(' · ') }), make('div', { className: 'factGrid' }, ...[...item.facts, ['값', money(item.price)], ...(item.category === 'service' ? [] : [['무게', weightText(item.weight)]])].map(fact)),
+    return make('article', { className: 'itemCard' }, make('h2', { textContent: item.name }), make('p', { className: 'cap', textContent: [item.english, item.families[0], catalog.CATEGORIES[item.category], catalog.GROUPS[item.group], item.aliases.length && `다른 이름: ${item.aliases.join(', ')}`].filter(Boolean).join(' · ') }), make('div', { className: 'factGrid' }, ...[...item.facts, ['값', money(item.price)], ...(item.category === 'service' ? [] : [['무게', weightText(item.weight)]])].map(fact)),
       item.terms.length > 0 && make('div', { className: 'terms' }, ...item.terms.map(term)), help, item.text && make('p', { textContent: item.text }), hero && fitNote(hero, item), sellers.length > 0 && make('p', { className: 'sellerRow' }, '지금 파는 곳', ...sellers.map(goods => button(store.state.shops.get(goods.shop_id).name, () => openGoods(goods), 'plain'))),
       make('div', { className: 'actions' }, button('채팅에 올리기', () => TRPG.chat.share(`[물품] ${item.name} (${money(item.price)}, ${weightText(item.weight)})\n${summary(item)}`), 'plain'), hero && !owned && item.category !== 'service' && button('내 장비에 적기', () => inventory.edit(hero.id, null, { name: item.name, quantity: 1, weight: item.weight, price: item.price, equipped: false, note: summary(item).slice(0, 1000), catalogId: item.id }), 'plain'), store.isAdmin() && item.category !== 'service' && button('상점에 넣기', () => editGoods(null, item), 'gold')));
   }
@@ -215,7 +217,7 @@ TRPG.shop = (() => {
       event.preventDefault(); const cost = price.read(), pound = Number(weight.value), left = stock.value.trim() ? rules.toNumber(stock.value) : null; if (cost === null || !(pound >= 0) || (stock.value.trim() && !(left >= 0))) { toast('가격, 무게, 재고를 숫자로 적어 주세요'); return; }
       const values = { name: name.value.trim(), price: cost, weight: pound, stock: left, details: details.value.trim(), is_hidden: hidden.checked };
       try { const known = catalog.find(catalogId), saved = await api.saveShopItem(goods?.id ?? null, goods ? values : { ...values, shop_id: place.value, catalog_id: known?.name === values.name || preset ? catalogId : null }); store.state.shopItems.set(saved.id, saved); byId('dialog').close(); toast(`${saved.name}을(를) 저장했습니다`); paintBody(); } catch (error) { report('Shop', error); }
-    } }, make('h2', { textContent: goods ? '상점 물품 고치기' : '상점에 물품 추가' }), make('datalist', { id: 'goodsNames' }, ...catalog.list.filter(entry => entry.category !== 'service').map(entry => make('option', { value: entry.name }))), field('상점', place), field('이름', name), make('div', {}, make('span', { className: 'cap', textContent: '가격' }), priceBox), make('div', { className: 'makeGrid' }, field('무게 (파운드)', weight), field('재고', stock)), field('설명', details), make('label', { className: 'tick' }, hidden, make('span', { textContent: '플레이어에게 숨기기' })),
+    } }, make('h2', { textContent: goods ? '상점 물품 고치기' : '상점에 물품 추가' }), make('datalist', { id: 'goodsNames' }, ...catalog.list.filter(entry => entry.category !== 'service').map(entry => make('option', { value: entry.name, label: [entry.english, ...entry.aliases, ...entry.families].join(', ') }))), field('상점', place), field('이름', name), make('div', {}, make('span', { className: 'cap', textContent: '가격' }), priceBox), make('div', { className: 'makeGrid' }, field('무게 (파운드)', weight), field('재고', stock)), field('설명', details), make('label', { className: 'tick' }, hidden, make('span', { textContent: '플레이어에게 숨기기' })),
       make('div', { className: 'actions' }, goods && button('빼기', async () => { try { await api.deleteShopItem(goods.id); store.state.shopItems.delete(goods.id); byId('dialog').close(); paintBody(); } catch (error) { report('Shop', error); } }, 'plain danger'), button('취소', () => byId('dialog').close(), 'plain'), make('button', { textContent: '저장' }))));
   }
 
@@ -229,8 +231,10 @@ TRPG.shop = (() => {
   function showItem(id) { const item = catalog.find(id); if (!item) { toast('도감에 없는 물품입니다'); return; } openCodex(); pickedItem = id; byId('shopSearch').value = item.name; paintBody(); }
   // 적힌 이름으로 도감 물품을 찾는다. "롱소드 +1"처럼 덧붙인 말이 있으면 그 안의 가장 긴 물품 이름을 쓴다
   function findByName(text) {
-    const name = String(text ?? '').trim(); if (!name) return null; const goods = catalog.list.filter(item => item.category !== 'service');
-    const names = goods.flatMap(item => [item.name, ...item.aliases].map(label => [label, item]));
+    const name = String(text ?? '').trim().toLowerCase().replaceAll('’', "'"); if (!name) return null; const goods = catalog.list.filter(item => item.category !== 'service');
+    const names = goods.flatMap(item => [item.name, ...item.aliases].map(label => [label.toLowerCase(), item]));
+    // 영어 이름은 "Acid Splash" 같은 주문과 헷갈리지 않게 통째로 같을 때만 인정한다
+    const english = name.replace(/\s*\+\d+$/, ''), sameEnglish = goods.find(item => item.english.toLowerCase() === english); if (sameEnglish) return sameEnglish;
     return (names.find(([label]) => label === name) ?? names.filter(([label]) => label.length > 1 && name.includes(label)).sort(([a], [b]) => b.length - a.length)[0])?.[1] ?? null;
   }
   // 보던 화면을 그대로 두고 물품 정보만 작은 창으로 띄운다. 창 안의 버튼을 누르면 창을 먼저 닫는다
@@ -244,5 +248,5 @@ TRPG.shop = (() => {
   // 로그인한 사람이 바뀌면 고른 것을 비운다
   function reset() { shopId = pickedItem = buyerId = null; byId('shopList').replaceChildren(); byId('shopDetail').replaceChildren(); }
 
-  return { SORTS, build, paint, reload, apply, reset, openCodex, showItem, findByName, peek, summary, itemCard, buyer, buyerSelect, goodsIn, matches, applyFilter, filterBar, sections, byKind, detailOf, stockText, buyBar, sellList };
+  return { SORTS, build, paint, reload, apply, reset, openCodex, showItem, findByName, peek, summary, itemCard, buyer, buyerSelect, goodsIn, matches, applyFilter, filterBar, sections, byKind, detailOf, stockText, buyBar, sellList, splitWords };
 })();

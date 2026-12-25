@@ -103,7 +103,17 @@ TRPG.catalog = (() => {
   // 흔히 부르는 다른 이름. 도감에서 찾을 때와 시트의 무기 이름을 알아볼 때 쓴다. 영문 이름에 이어 적으면 된다
   const ALIASES = { Tent: ['텐트'], Bedroll: ['슬리핑백'], Backpack: ['백팩'], Rope: ['로프'], Torch: ['토치'], Dagger: ['대거'], Club: ['클럽'], Greatclub: ['그레이트클럽'], Handaxe: ['핸드액스'], Javelin: ['재블린'], 'Light Hammer': ['라이트 해머'], Mace: ['메이스'], Quarterstaff: ['쿼터스태프', '지팡이'], Spear: ['스피어'], 'Light Crossbow': ['라이트 크로스보우', '가벼운 석궁'], 'Hand Crossbow': ['핸드 크로스보우', '손 석궁'], 'Heavy Crossbow': ['헤비 크로스보우', '무거운 석궁'], Shortbow: ['단궁'], Longbow: ['장궁'], Sling: ['슬링', '새총'], Battleaxe: ['배틀액스'], Greataxe: ['그레이트액스'], Greatsword: ['대검'], Longsword: ['장검'], Shortsword: ['소검'], Maul: ['마울'], Trident: ['트라이던트'], Warhammer: ['전쟁 망치'], Whip: ['휩'], 'Studded Leather Armor': ['스터디드 레더'], 'Chain Shirt': ['체인 셔츠'], 'Scale Mail': ['스케일 메일'], Breastplate: ['브레스트플레이트'], 'Ring Mail': ['링 메일'], 'Chain Mail': ['사슬 갑옷'], 'Splint Armor': ['스플린트'], 'Plate Armor': ['판금 갑옷', '풀 플레이트'], 'Half Plate Armor': ['반판금 갑옷'], 'Potion of Healing': ['힐링 포션', '회복 물약', '포션'], "Healer's Kit": ['구급상자', '치료 키트'], 'Grappling Hook': ['그래플링 훅'], Crowbar: ['빠루'], Manacles: ['족쇄'], Lamp: ['램프'], Candle: ['초'], Waterskin: ['물통', '수통'], Rations: ['비상 식량', '식량'], "Thieves' Tools": ['락픽', '자물쇠 따개'], Caltrops: ['칼트롭'], Vial: ['바이알'], Spyglass: ['쌍안경'], Net: ['네트'] };
   for (const item of list) item.aliases = ALIASES[item.english] ?? [];
-  for (const item of list) item.search = [item.name, ...item.aliases, item.english, CATEGORIES[item.category], GROUPS[item.group], item.text, ...item.terms, ...item.facts.flat()].join(' ').toLowerCase();
+  // 여러 종류를 묶어 부르는 이름. 이 이름으로 찾으면 묶음에 든 물품이 모두 나온다
+  const FAMILIES = [
+    { names: ['Holy Symbol', '홀리 심볼', '성스러운 상징', '성물'], has: item => item.name.startsWith('성표:') },
+    { names: ['Arcane Focus', '아케인 포커스', '비전 매개체'], has: item => item.name.startsWith('비전 초점구:') },
+    { names: ['Druidic Focus', '드루이딕 포커스', '드루이드 매개체'], has: item => item.name.startsWith('드루이드 초점구:') },
+    { names: ['Spellcasting Focus', '주문 매개체'], has: item => item.group === 'focus' },
+    { names: ["Artisan's Tools"], has: item => item.group === 'artisan' },
+    { names: ['Ammunition'], has: item => item.group === 'ammo' }
+  ];
+  for (const item of list) item.families = FAMILIES.filter(family => family.has(item)).flatMap(family => family.names);
+  for (const item of list) item.search = [item.name, ...item.aliases, ...item.families, item.english, CATEGORIES[item.category], GROUPS[item.group], item.text, ...item.terms, ...item.facts.flat()].join(' ').toLowerCase();
   const byId = new Map(list.map(item => [item.id, item]));
 
   return { CATEGORIES, GROUPS, TERMS, list, find: id => byId.get(id) ?? null };
