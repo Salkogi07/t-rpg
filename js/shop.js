@@ -68,7 +68,7 @@ TRPG.shop = (() => {
     const help = make('p', { className: 'termHelp', hidden: true }), fact = ([name, value]) => make('div', {}, make('span', { textContent: name }), make('b', { textContent: value }));
     const term = name => button(name, () => { const same = !help.hidden && help.dataset.term === name; help.hidden = same; help.dataset.term = name; help.replaceChildren(make('b', { textContent: name }), ' ' + catalog.TERMS[name]); }, 'term');
     const sellers = [...store.state.shopItems.values()].filter(goods => goods.catalog_id === item.id && !goods.is_hidden && store.state.shops.get(goods.shop_id)?.is_open);
-    return make('article', { className: 'itemCard' }, make('h2', { textContent: item.name }), make('p', { className: 'cap', textContent: `${item.english} · ${catalog.CATEGORIES[item.category]} · ${catalog.GROUPS[item.group]}` }), make('div', { className: 'factGrid' }, ...[...item.facts, ['값', money(item.price)], ...(item.category === 'service' ? [] : [['무게', weightText(item.weight)]])].map(fact)),
+    return make('article', { className: 'itemCard' }, make('h2', { textContent: item.name }), make('p', { className: 'cap', textContent: [item.english, catalog.CATEGORIES[item.category], catalog.GROUPS[item.group], item.aliases.length && `다른 이름: ${item.aliases.join(', ')}`].filter(Boolean).join(' · ') }), make('div', { className: 'factGrid' }, ...[...item.facts, ['값', money(item.price)], ...(item.category === 'service' ? [] : [['무게', weightText(item.weight)]])].map(fact)),
       item.terms.length > 0 && make('div', { className: 'terms' }, ...item.terms.map(term)), help, item.text && make('p', { textContent: item.text }), hero && fitNote(hero, item), sellers.length > 0 && make('p', {}, '지금 파는 곳 ', ...sellers.map(goods => button(store.state.shops.get(goods.shop_id).name, () => openGoods(goods), 'plain'))),
       make('div', { className: 'actions' }, button('채팅에 올리기', () => TRPG.chat.share(`[물품] ${item.name} (${money(item.price)}, ${weightText(item.weight)})\n${summary(item)}`), 'plain'), hero && !owned && item.category !== 'service' && button('내 장비에 적기', () => inventory.edit(hero.id, null, { name: item.name, quantity: 1, weight: item.weight, price: item.price, equipped: false, note: summary(item).slice(0, 1000), catalogId: item.id }), 'plain'), store.isAdmin() && item.category !== 'service' && button('상점에 넣기', () => editGoods(null, item), 'gold')));
   }
@@ -228,7 +228,8 @@ TRPG.shop = (() => {
   // 적힌 이름으로 도감 물품을 찾는다. "롱소드 +1"처럼 덧붙인 말이 있으면 그 안의 가장 긴 물품 이름을 쓴다
   function findByName(text) {
     const name = String(text ?? '').trim(); if (!name) return null; const goods = catalog.list.filter(item => item.category !== 'service');
-    return goods.find(item => item.name === name) ?? goods.filter(item => item.name.length > 1 && name.includes(item.name)).sort((a, b) => b.name.length - a.name.length)[0] ?? null;
+    const names = goods.flatMap(item => [item.name, ...item.aliases].map(label => [label, item]));
+    return (names.find(([label]) => label === name) ?? names.filter(([label]) => label.length > 1 && name.includes(label)).sort(([a], [b]) => b.length - a.length)[0])?.[1] ?? null;
   }
   // 보던 화면을 그대로 두고 물품 정보만 작은 창으로 띄운다. 창 안의 버튼을 누르면 창을 먼저 닫는다
   function peek(id, hero = null) {
