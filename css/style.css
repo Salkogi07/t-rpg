@@ -176,3 +176,4 @@ dialog.wide{width:min(860px,96vw)}#npcEditor{margin:0}#npcEditor h3{margin:10px 
 @media(max-width:900px){#sidebar .channel.scene{max-width:270px}#sidebar .channel.scene>button:first-child{flex:0 1 auto}}
 .inStore #toast{top:76px;bottom:auto;pointer-events:none}#shopPurse select{width:auto}
 @media(max-width:900px){body.inStore .layout{grid-template-rows:minmax(0,1fr)}.inStore #sidebar{display:none}.buyBar{gap:4px 12px;padding-block:8px 10px}.buyAct{gap:6px 12px}.buyDetail{max-height:64px}}
+.confirmPhrase{color:var(--gold);user-select:text;overflow-wrap:anywhere}dialog button:disabled{opacity:.45;cursor:not-allowed}

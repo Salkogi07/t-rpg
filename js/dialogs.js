@@ -20,6 +20,16 @@ TRPG.dialogs = (() => {
     });
   }
 
+  // 되돌릴 수 없는 일을 하기 전에 정해진 문구를 그대로 적게 한다. 문구가 맞아야 버튼이 눌린다
+  function confirmTyped(text, action, phrase) {
+    return new Promise(resolve => {
+      let accepted = false; const clean = value => value.normalize('NFC').replace(/\s+/g, ' ').trim();
+      const input = make('input', { id: 'confirmPhrase', autocomplete: 'off', spellcheck: false, ariaLabel: '확인 문구', placeholder: phrase, oninput: () => { submit.disabled = clean(input.value) !== clean(phrase); } }), submit = make('button', { className: 'danger', textContent: action, disabled: true });
+      open(make('h2', { textContent: action }), make('p', { textContent: text }), make('form', { onsubmit: event => { event.preventDefault(); if (clean(input.value) !== clean(phrase)) return; accepted = true; dialog.close(); } }, make('label', {}, make('span', {}, '삭제하려면 ', make('b', { className: 'confirmPhrase', textContent: phrase }), ' 을(를) 그대로 적어 주세요'), input), make('div', { className: 'actions' }, closeButton('취소'), submit)));
+      dialog.onclose = () => resolve(accepted); input.focus();
+    });
+  }
+
   // 플레이어 캐릭터를 만드는 창을 연다. 키퍼는 담당 플레이어도 함께 정한다
   function createHero(onCreated) {
     const admin = store.isAdmin(), input = (placeholder, properties = {}) => make('input', { maxLength: 60, autocomplete: 'off', placeholder, ...properties });
@@ -157,5 +167,5 @@ TRPG.dialogs = (() => {
     open(make('h2', { textContent: '사용법' }), ...guides.map(([title, text]) => make('section', { className: 'guide' }, make('h3', { textContent: title }), make('p', { textContent: text }))), make('div', { className: 'actions' }, closeButton('확인')));
   }
 
-  return { open, createHero, confirm, login, join, account, admin, help };
+  return { open, createHero, confirm, confirmTyped, login, join, account, admin, help };
 })();

@@ -3,7 +3,7 @@
 TRPG.scenes = (() => {
   const { byId, make, remember, report, toast } = TRPG.util;
   const { store, api } = TRPG;
-  const NAME_LIMIT = 60, RECENT_LIMIT = 5, NAMED_MEMBERS = 2, SEARCH_FROM = 6;
+  const NAME_LIMIT = 60, RECENT_LIMIT = 5, NAMED_MEMBERS = 2, SEARCH_FROM = 6, DELETE_PHRASE = '삭제하겠습니다';
   const button = (text, onclick, className = 'plain') => make('button', { type: 'button', textContent: text, onclick, className });
 
   // 참가자가 한 명인 장면은 개인 진행으로 본다
@@ -90,9 +90,9 @@ TRPG.scenes = (() => {
 
   // 장면의 일부 값만 바꾼다
   async function change(id, values) { try { store.state.scenes.set(id, await api.saveScene(id, values)); TRPG.app.paint(); } catch (error) { report('Scenes', error); } }
-  // 확인한 뒤 장면과 그 안의 글을 모두 지운다
+  // "장 이름/삭제하겠습니다"를 적어 확인한 뒤 장과 그 안의 글을 모두 지운다
   async function remove(scene) {
-    if (!await TRPG.dialogs.confirm(`"${scene.name}" 장면과 그 안의 글, 주사위 결과${childrenOf(scene.id).length ? `, 소장 ${childrenOf(scene.id).length}개` : ''}를 모두 삭제할까요? 되돌릴 수 없습니다. 내용을 남기려면 "끝내기"를 써 주세요.`, '장면 삭제')) return;
+    if (!await TRPG.dialogs.confirmTyped(`"${scene.name}"과(와) 그 안의 글, 주사위 결과${childrenOf(scene.id).length ? `, 소장 ${childrenOf(scene.id).length}개` : ''}가 모두 사라집니다. 되돌릴 수 없습니다. 내용을 남기려면 "끝내기"를 써 주세요.`, scene.parent_id ? '소장 삭제' : '장 삭제', `${scene.name}/${DELETE_PHRASE}`)) return;
     try { await api.deleteScene(scene.id); store.state.scenes.delete(scene.id); childrenOf(scene.id).forEach(child => store.state.scenes.delete(child.id)); TRPG.app.paint(); } catch (error) { report('Scenes', error); }
   }
   // 캐릭터의 개인 이야기를 공개하거나 비공개로 바꾼다
