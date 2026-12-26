@@ -3,8 +3,8 @@
 // 가격은 모두 동화(cp) 단위, 무게는 파운드. 새 물품은 알맞은 목록에 한 줄만 더하면 검색, 상점, 장비에 함께 나온다
 TRPG.catalog = (() => {
   const SILVER = 10, GOLD = 100;
-  const CATEGORIES = { weapon: '무기', armor: '갑옷', tool: '도구', gear: '모험 장비', mount: '탈것', service: '서비스' };
-  const GROUPS = { simpleMelee: '단순 근접', simpleRanged: '단순 원거리', martialMelee: '군용 근접', martialRanged: '군용 원거리', light: '경장', medium: '평장', heavy: '중장', shield: '방패', artisan: '장인 도구', otherTool: '그 밖의 도구', instrument: '악기', ammo: '탄약', focus: '주문 초점구', pack: '꾸러미', supply: '일반 장비', animal: '동물', tack: '마구와 수레', vehicle: '배와 비행선', lodging: '식사와 숙박', lifestyle: '생활비', hire: '고용과 의뢰' };
+  const CATEGORIES = { weapon: '무기', armor: '갑옷', tool: '도구', gear: '모험 장비', mount: '탈것', magic: '마법 물품', service: '서비스' };
+  const GROUPS = { simpleMelee: '단순 근접', simpleRanged: '단순 원거리', martialMelee: '군용 근접', martialRanged: '군용 원거리', light: '경장', medium: '평장', heavy: '중장', shield: '방패', artisan: '장인 도구', otherTool: '그 밖의 도구', instrument: '악기', ammo: '탄약', focus: '주문 초점구', pack: '꾸러미', supply: '일반 장비', poison: '독', animal: '동물', tack: '마구와 수레', vehicle: '배와 비행선', lodging: '식사와 숙박', lifestyle: '생활비', hire: '고용과 의뢰', potion: '물약', scroll: '두루마리', magicWeapon: '마법 무기', magicArmor: '마법 갑옷', ring: '반지', magicWand: '마법봉', magicStaff: '지팡이', magicRod: '막대', wondrous: '신비한 물건' };
   // 물품에 나오는 용어 설명. 화면에서 용어를 누르면 보인다
   const TERMS = {
     '탄약': '맞는 탄약이 있어야 쏠 수 있고 공격마다 하나를 씀. 전투 뒤 1분을 들여 쓴 탄약의 절반(내림)을 되찾음.',
@@ -102,7 +102,6 @@ TRPG.catalog = (() => {
   const list = [...weapons, ...armors, ...tools, ...gears, ...animals, ...tacks, ...vehicles, ...services];
   // 흔히 부르는 다른 이름. 도감에서 찾을 때와 시트의 무기 이름을 알아볼 때 쓴다. 영문 이름에 이어 적으면 된다
   const ALIASES = { Tent: ['텐트'], Bedroll: ['슬리핑백'], Backpack: ['백팩'], Rope: ['로프'], Torch: ['토치'], Dagger: ['대거'], Club: ['클럽'], Greatclub: ['그레이트클럽'], Handaxe: ['핸드액스'], Javelin: ['재블린'], 'Light Hammer': ['라이트 해머'], Mace: ['메이스'], Quarterstaff: ['쿼터스태프', '지팡이'], Spear: ['스피어'], 'Light Crossbow': ['라이트 크로스보우', '가벼운 석궁'], 'Hand Crossbow': ['핸드 크로스보우', '손 석궁'], 'Heavy Crossbow': ['헤비 크로스보우', '무거운 석궁'], Shortbow: ['단궁'], Longbow: ['장궁'], Sling: ['슬링', '새총'], Battleaxe: ['배틀액스'], Greataxe: ['그레이트액스'], Greatsword: ['대검'], Longsword: ['장검'], Shortsword: ['소검'], Maul: ['마울'], Trident: ['트라이던트'], Warhammer: ['전쟁 망치'], Whip: ['휩'], 'Studded Leather Armor': ['스터디드 레더'], 'Chain Shirt': ['체인 셔츠'], 'Scale Mail': ['스케일 메일'], Breastplate: ['브레스트플레이트'], 'Ring Mail': ['링 메일'], 'Chain Mail': ['사슬 갑옷'], 'Splint Armor': ['스플린트'], 'Plate Armor': ['판금 갑옷', '풀 플레이트'], 'Half Plate Armor': ['반판금 갑옷'], 'Potion of Healing': ['힐링 포션', '회복 물약', '포션'], "Healer's Kit": ['구급상자', '치료 키트'], 'Grappling Hook': ['그래플링 훅'], Crowbar: ['빠루'], Manacles: ['족쇄'], Lamp: ['램프'], Candle: ['초'], Waterskin: ['물통', '수통'], Rations: ['비상 식량', '식량'], "Thieves' Tools": ['락픽', '자물쇠 따개'], Caltrops: ['칼트롭'], Vial: ['바이알'], Spyglass: ['쌍안경'], Net: ['네트'] };
-  for (const item of list) item.aliases = ALIASES[item.english] ?? [];
   // 여러 종류를 묶어 부르는 이름. 이 이름으로 찾으면 묶음에 든 물품이 모두 나온다
   const FAMILIES = [
     { names: ['Holy Symbol', '홀리 심볼', '성스러운 상징', '성물'], has: item => item.name.startsWith('성표:') },
@@ -112,11 +111,17 @@ TRPG.catalog = (() => {
     { names: ["Artisan's Tools"], has: item => item.group === 'artisan' },
     { names: ['Ammunition'], has: item => item.group === 'ammo' }
   ];
-  for (const item of list) item.families = FAMILIES.filter(family => family.has(item)).flatMap(family => family.names);
   // 띄어쓰기 없이 적어도 찾아지도록 붙여 쓴 이름도 넣는다
   const joinedNames = item => [item.name, ...item.aliases, ...item.families, item.english].map(name => name.replace(/\s+/g, ''));
-  for (const item of list) item.search = [item.name, ...item.aliases, ...item.families, item.english, CATEGORIES[item.category], GROUPS[item.group], item.text, ...item.terms, ...item.facts.flat(), ...joinedNames(item)].join(' ').toLowerCase();
-  const byId = new Map(list.map(item => [item.id, item]));
+  const byId = new Map();
+  // 물품에 다른 이름과 찾는 말을 붙여 도감에 등록한다
+  function register(item) {
+    item.aliases = ALIASES[item.english] ?? []; item.families = FAMILIES.filter(family => family.has(item)).flatMap(family => family.names);
+    item.search = [item.name, ...item.aliases, ...item.families, item.english, CATEGORIES[item.category], GROUPS[item.group], item.text, ...item.terms, ...item.facts.flat(), ...joinedNames(item)].join(' ').toLowerCase(); byId.set(item.id, item);
+  }
+  list.forEach(register);
+  // 다른 자료 파일의 물품을 도감에 더한다. 이미 있는 물품은 바꾸지 않는다
+  function add(items) { for (const item of items) if (!byId.has(item.id)) { list.push(item); register(item); } }
 
-  return { CATEGORIES, GROUPS, TERMS, list, find: id => byId.get(id) ?? null };
+  return { CATEGORIES, GROUPS, TERMS, list, entry, add, find: id => byId.get(id) ?? null };
 })();

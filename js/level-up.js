@@ -10,7 +10,7 @@ TRPG.levelUp = (() => {
   // 고정값으로 오르는 HP. 히트 다이스 절반 + 1이다
   const fixedGain = info => info.die / 2 + 1;
   // 종족이나 서브클래스가 레벨마다 더해 주는 HP
-  function bonusHp(data, info, next, subclass) { const draconic = info.english === 'Sorcerer' && subclass.includes(info.subclass); return (/드워프|dwarf/i.test(data.species ?? '') ? 1 : 0) + (draconic ? next === logic.SUBCLASS_LEVEL ? 3 : next > logic.SUBCLASS_LEVEL ? 1 : 0 : 0); }
+  function bonusHp(data, info, next, subclass) { const draconic = info.english === 'Sorcerer' && logic.isFreeSubclass(info, subclass); return (/드워프|dwarf/i.test(data.species ?? '') ? 1 : 0) + (draconic ? next === logic.SUBCLASS_LEVEL ? 3 : next > logic.SUBCLASS_LEVEL ? 1 : 0 : 0); }
   // 표의 값과 시트의 값이 같을 때만 바꾼다. 직접 다르게 적은 칸은 건드리지 않는다
   function slotPatch(data, info, level, next) {
     const before = logic.slotsOf(info, level), after = logic.slotsOf(info, next); if (!after) return {};
@@ -18,6 +18,11 @@ TRPG.levelUp = (() => {
   }
   // 새로 얻는 특성. 서브클래스를 늦게 고르면(catchUp) 지난 레벨의 서브클래스 특성도 함께 들어간다
   const gained = (info, next, withSubclass, catchUp) => logic.classList(info, next, withSubclass).filter(({ level, source }) => level === next || (catchUp && source === 'subclass'));
+  // 무료 룰에 없는 서브클래스의 특성을 적을 빈칸을 만든다. 이 레벨에 얻는 특성이 없으면 null
+  function blankFeature(info, next, subclass, catchUp) {
+    if (!subclass || logic.isFreeSubclass(info, subclass)) return null; const levels = logic.subclassLevels(info), level = catchUp ? levels.filter(from => from <= next).at(-1) : levels.find(from => from === next);
+    return level ? { id: crypto.randomUUID(), name: `${subclass.slice(0, 40)} ${level}레벨 특성`, level: String(level), text: '', max: 0, recover: 'long' } : null;
+  }
   // 표에서 바뀌는 숫자를 [이름, 전, 후]로 모은다
   function changesOf(data, info, level, next) {
     const prof = value => 2 + Math.floor((value - 1) / 4), list = [['숙련 보너스', signed(prof(level)), signed(prof(next))], ...Object.keys(info.growth).map(name => [name, info.growth[name][level - 1], info.growth[name][next - 1]])], before = logic.slotsOf(info, level), after = logic.slotsOf(info, next);
@@ -34,8 +39,11 @@ TRPG.levelUp = (() => {
     const tile = (name, ...value) => make('div', {}, make('small', { textContent: name }), ...value), arrow = (from, to) => make('b', {}, make('span', { textContent: `${from} → ` }), String(to));
 
     // 3레벨에 고르는 서브클래스. 이미 적혀 있으면 묻지 않는다
-    const askSubclass = next >= logic.SUBCLASS_LEVEL && !String(data.subclass ?? '').trim(), subclassPick = make('div', { className: 'segments', role: 'group', ariaLabel: '서브클래스 고르기' }), subclassName = make('input', { maxLength: 60, hidden: true, placeholder: '서브클래스 이름', ariaLabel: '서브클래스 이름', oninput: paint });
-    const subclassNow = () => !askSubclass ? String(data.subclass ?? '') : subclassPick.dataset.value === 'rule' ? info.subclass : subclassPick.dataset.value === 'own' ? subclassName.value.trim() : '';
+    const askSubclass = next >= logic.SUBCLASS_LEVEL && !String(data.subclass ?? '').trim(), choices = logic.subclassesOf(info), subclassPick = make('div', { className: 'chips', role: 'group', ariaLabel: '서브클래스 고르기' }), subclassHint = make('p', { className: 'cap' }), subclassName = make('input', { maxLength: 60, hidden: true, placeholder: '서브클래스 이름', ariaLabel: '서브클래스 이름', oninput: paint });
+    const subclassNow = () => !askSubclass ? String(data.subclass ?? '') : picked === 'own' ? subclassName.value.trim() : choices[picked]?.name ?? '';
+    // 서브클래스 버튼을 그린다. 고르면 새 특성 목록도 바뀐다
+    let picked = next === logic.SUBCLASS_LEVEL ? 0 : 'later';
+    function paintChoices() { subclassPick.replaceChildren(...[...choices.map(({ name }, index) => [index, name]), ['own', '직접 적기'], ['later', '나중에']].map(([value, name]) => { const chip = button(name, () => { picked = value; paintChoices(); paint(); }, 'chipPick'); chip.setAttribute('aria-pressed', value === picked); return chip; })); }
     // 능력치 향상 레벨이면 능력치나 재주를 고른다
     const improves = info.improvements.includes(next), epic = next === logic.EPIC_LEVEL, scored = rules.ABILITIES.filter(({ key }) => number(data, key) !== null), pickMode = make('div', { className: 'segments', role: 'group', ariaLabel: '능력치와 재주' }), firstScore = make('select', { ariaLabel: '올릴 능력치 1', onchange: paint }), secondScore = make('select', { ariaLabel: '올릴 능력치 2', onchange: paint }), featName = make('input', { maxLength: 60, placeholder: '재주 이름', ariaLabel: '재주 이름', autocomplete: 'off' });
     const scoreRow = make('div', { className: 'makeGrid' }, firstScore, secondScore), featRow = make('div', {}, featName, make('datalist', { id: 'featNames' }, ...TRPG.characterRules.filter(chapter => chapter.id === (epic ? 'feats-epic' : 'feats-general') || chapter.id === 'feats-origin').flatMap(({ items }) => items).filter(([title]) => title !== '능력치 향상').map(([title]) => make('option', { value: title })))); featName.setAttribute('list', 'featNames');
@@ -48,13 +56,15 @@ TRPG.levelUp = (() => {
     // 새 특성 목록과 HP 안내를 다시 그린다. 이미 끈 항목은 기억한다
     const skipped = new Set();
     function paint() {
-      const most = number(data, 'hpMax'), fixed = hpMode.dataset.value === 'fixed', withSubclass = subclassNow().includes(info.subclass), features = gained(info, next, withSubclass, askSubclass), before = new Set(logic.grantedSpells(info, level, logic.hasSubclass(data, info)).map(([name]) => name)), spells = logic.grantedSpells(info, next, withSubclass).map(([name]) => name).filter(name => !before.has(name));
+      const most = number(data, 'hpMax'), fixed = hpMode.dataset.value === 'fixed', withSubclass = logic.isFreeSubclass(info, subclassNow()), features = gained(info, next, withSubclass, askSubclass), before = new Set(logic.grantedSpells(info, level, logic.hasSubclass(data, info)).map(([name]) => name)), spells = logic.grantedSpells(info, next, withSubclass).map(([name]) => name).filter(name => !before.has(name));
       hpText.replaceChildren(make('span', { textContent: `${most ?? '-'} → ` }), fixed ? String((most ?? 0) + gainFrom(fixedGain(info))) : `${most ?? 0} + 굴림`);
       const pick = (key, title, note, detail) => { const box = make('input', { type: 'checkbox', checked: !skipped.has(key), ariaLabel: title + ' 넣기', onchange: () => box.checked ? skipped.delete(key) : skipped.add(key) }), view = detail && ruleText.detailToggle(detail); return make('div', { className: 'gainRow' }, box, make('div', {}, make('b', { textContent: title }), make('p', { textContent: note })), view && view.button, view && view.place); };
-      gains.replaceChildren(...features.map(({ key, title, text, detail }) => pick(key, title, text, detail)), ...(spells.length ? [pick('spells', '항상 준비되는 주문', `${spells.join(', ')}. 시트의 주문 칸에도 적습니다.`)] : []), ...(features.length || spells.length ? [] : [make('p', { textContent: improves || epic ? '이 레벨에는 아래에서 고르는 것이 전부입니다.' : '이 레벨에는 새 특성이 없습니다. HP와 표의 숫자가 오릅니다.' })]));
-      scoreRow.hidden = pickMode.dataset.value !== 'score'; featRow.hidden = pickMode.dataset.value !== 'feat'; subclassName.hidden = subclassPick.dataset.value !== 'own';
+      // 무료 룰에 없는 서브클래스는 설명을 넣을 수 없으므로, 책을 보고 적을 빈칸을 만들어 준다
+      const blank = blankFeature(info, next, subclassNow(), askSubclass); subclassHint.hidden = picked === 'later'; subclassHint.textContent = withSubclass ? '무료 룰에 있는 서브클래스라서 특성 설명이 저절로 들어갑니다.' : '무료 룰에는 특성 설명이 없는 서브클래스입니다. 이름을 적고, 책을 보고 채울 특성 칸을 만들어 둡니다.';
+      gains.replaceChildren(...(blank ? [pick('blank', blank.name, '설명은 비어 있습니다. 올린 뒤 "특성" 화면에서 "고치기"를 눌러 책의 내용을 적어 주세요.')] : []), ...features.map(({ key, title, text, detail }) => pick(key, title, text, detail)), ...(spells.length ? [pick('spells', '항상 준비되는 주문', `${spells.join(', ')}. 시트의 주문 칸에도 적습니다.`)] : []), ...(features.length || spells.length || blank ? [] : [make('p', { textContent: improves || epic ? '이 레벨에는 아래에서 고르는 것이 전부입니다.' : '이 레벨에는 새 특성이 없습니다. HP와 표의 숫자가 오릅니다.' })]));
+      scoreRow.hidden = pickMode.dataset.value !== 'score'; featRow.hidden = pickMode.dataset.value !== 'feat'; subclassName.hidden = picked !== 'own';
     }
-    segments(hpMode, [['fixed', `고정값 (${fixedGain(info)} ${signed(modifierOf(number(data, 'con') ?? 10))})`], ['roll', `d${die} 굴리기`]], 'fixed', paint); segments(subclassPick, [['rule', info.subclass], ['own', '직접 적기'], ['later', '나중에']], next === logic.SUBCLASS_LEVEL ? 'rule' : 'later', paint);
+    segments(hpMode, [['fixed', `고정값 (${fixedGain(info)} ${signed(modifierOf(number(data, 'con') ?? 10))})`], ['roll', `d${die} 굴리기`]], 'fixed', paint); paintChoices();
     segments(pickMode, [...(improves && scored.length ? [['score', '능력치 올리기']] : []), ['feat', '재주 얻기'], ['later', '나중에']], improves && scored.length ? 'score' : 'feat', paint);
 
     TRPG.dialogs.open(make('form', { className: 'levelUp', onsubmit: async event => {
@@ -67,7 +77,7 @@ TRPG.levelUp = (() => {
       } catch (error) { report('LevelUp', error); submit.disabled = false; }
     } }, make('h2', { textContent: `레벨 올리기 · ${info.name}` }), make('p', { className: 'levelMove' }, make('span', { textContent: level + '레벨 → ' }), make('b', { textContent: next + '레벨' })),
       haveXp !== null && haveXp < needXp && make('p', { className: 'cap', textContent: `경험치 ${haveXp.toLocaleString('ko-KR')} / ${needXp.toLocaleString('ko-KR')}. 경험치가 모자라도 키퍼가 허락했다면 올릴 수 있습니다.` }),
-      make('div', { className: 'tiles' }, tile('최대 HP', hpText), ...changesOf(data, info, level, next).map(([name, from, to]) => tile(name, arrow(from, to)))), hpMode, askSubclass && make('div', { className: 'gainPick' }, make('h3', { textContent: '서브클래스' }), subclassPick, subclassName),
+      make('div', { className: 'tiles' }, tile('최대 HP', hpText), ...changesOf(data, info, level, next).map(([name, from, to]) => tile(name, arrow(from, to)))), hpMode, askSubclass && make('div', { className: 'gainPick' }, make('h3', { textContent: '서브클래스' }), subclassPick, subclassName, subclassHint),
       make('h3', { textContent: '새로 얻는 특성' }), gains, (improves || epic) && make('div', { className: 'gainPick' }, make('h3', { textContent: epic ? '에픽 은혜 재주' : '능력치 향상' }), pickMode, scoreRow, featRow), make('p', { className: 'cap', textContent: '시트에 직접 적은 내용은 지우지 않습니다. 올린 뒤 "특성" 화면에서 되돌릴 수 있습니다.' }), make('div', { className: 'actions' }, button('취소', close), submit)));
     byId('dialog').classList.add('wide'); paint();
   }
@@ -80,12 +90,12 @@ TRPG.levelUp = (() => {
     if (!String(data.hdMax ?? '').trim() || new RegExp(`^${level}d${info.die}$`, 'i').test(String(data.hdMax).trim())) values.hdMax = `${next}d${info.die}`;
     if (number(data, 'prof') === 2 + Math.floor((level - 1) / 4)) values.prof = signed(2 + Math.floor((next - 1) / 4)); if (subclass) values.subclass = subclass;
     // 특성 이름은 시트의 특성 칸 끝에 한 줄씩 더한다. 이미 적혀 있으면 건너뛴다
-    const lines = Object.fromEntries(LINE_AREAS.map(area => [area, []])), written = LINE_AREAS.map(area => String(data[area] ?? '')).join('\n'), withSubclass = subclassNow.includes(info.subclass);
+    const lines = Object.fromEntries(LINE_AREAS.map(area => [area, []])), written = LINE_AREAS.map(area => String(data[area] ?? '')).join('\n'), withSubclass = logic.isFreeSubclass(info, subclassNow), blank = skipped.has('blank') ? null : blankFeature(info, next, subclassNow, !!subclass);
     for (const { key, title, source, level: from } of gained(info, next, withSubclass, !!subclass)) if (!skipped.has(key) && !written.includes(title)) lines[source === 'subclass' ? 'features2' : 'features'].push(`${from} ${title}`); if (feat) lines.feats.push(feat);
     for (const area of LINE_AREAS) { const text = [String(data[area] ?? '').trimEnd(), ...lines[area]].filter(Boolean).join('\n'); if (lines[area].length && text.length <= AREA_LIMIT) values[area] = text; else lines[area] = []; }
     const before = new Set(logic.grantedSpells(info, level, logic.hasSubclass(data, info)).map(([name]) => name)), added = skipped.has('spells') ? { patch: {}, rows: [] } : spellPicker.patchFor(data, logic.grantedSpells(info, next, withSubclass).map(([name]) => name).filter(name => !before.has(name)));
     const changes = Object.fromEntries(Object.entries(values).filter(([key]) => !LINE_AREAS.includes(key) && key !== 'hp').map(([key, value]) => [key, [data[key] ?? '', value]]));
-    await TRPG.sheet.apply(id, { ...values, ...added.patch, levelUndo: { level: next, hpGain, changes, lines, rows: added.rows } });
+    await TRPG.sheet.apply(id, { ...values, ...added.patch, ...(blank && { customFeatures: [...logic.customOf(data), blank] }), levelUndo: { level: next, hpGain, changes, lines, rows: added.rows, blankId: blank?.id ?? null } });
   }
   // 올린 뒤 이어서 할 일을 알려 준다
   function finish(info, level, next) {
@@ -100,6 +110,8 @@ TRPG.levelUp = (() => {
     for (const [key, [before, after]] of Object.entries(memo.changes ?? {})) if (String(data[key] ?? '') === String(after)) patch[key] = before;
     if (hp !== null && 'hpMax' in patch) patch.hp = String(Math.max(Math.min(1, hp), Math.min(hp - memo.hpGain, rules.toNumber(patch.hpMax) ?? hp)));
     for (const [area, lines] of Object.entries(memo.lines ?? {})) if (LINE_AREAS.includes(area) && lines.length) { const left = String(data[area] ?? '').split('\n'); for (const line of lines) { const index = left.lastIndexOf(line); if (index >= 0) left.splice(index, 1); } patch[area] = left.join('\n'); }
+    // 만들어 둔 특성 칸은 아직 비어 있을 때만 지운다
+    if (memo.blankId) patch.customFeatures = logic.customOf(data).filter(item => item.id !== memo.blankId || item.text);
     for (const { row, name } of memo.rows ?? []) if (data[`spell${row}name`] === name) Object.assign(patch, spellPicker.clearPatch(row));
     try { await TRPG.sheet.apply(id, patch); toast(`${memo.level - 1}레벨로 되돌렸습니다`); } catch (error) { report('LevelUp', error); }
   }

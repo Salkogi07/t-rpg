@@ -3,7 +3,7 @@
 // 새 횟수나 주사위는 아래 표에 한 줄만 더하면 된다
 TRPG.classFeatures = (() => {
   const { rules } = TRPG, { signed, loadScript } = TRPG.util;
-  const DATA_FILES = ['rules-character', 'class-details', 'spells'].map(name => `js/data/${name}.js`), LAST_LEVEL = 20;
+  const DATA_FILES = ['rules-character', 'class-details', 'subclasses', 'spells'].map(name => `js/data/${name}.js`), LAST_LEVEL = 20;
   const POINTS = '점', EPIC_LEVEL = 19, SUBCLASS_LEVEL = 3;
   let ready = false;
 
@@ -68,7 +68,18 @@ TRPG.classFeatures = (() => {
   // ---------- 특성 목록 ----------
   const customOf = data => Array.isArray(data?.customFeatures) ? data.customFeatures.filter(item => item && typeof item.name === 'string') : [];
   const usedMap = data => data?.featureUses && typeof data.featureUses === 'object' && !Array.isArray(data.featureUses) ? data.featureUses : {};
-  const hasSubclass = (data, info) => String(data?.subclass ?? '').includes(info.subclass);
+  const squeeze = text => String(text ?? '').toLowerCase().replace(/\s+/g, '');
+  // 이 클래스의 서브클래스를 { name, english, isFree }로 돌려준다. 첫 번째만 무료 룰에 특성이 있다
+  const subclassesOf = info => (TRPG.subclasses[info.english] ?? [[info.subclass, '']]).map(([name, english, ...others], index) => ({ name, english, isFree: index === 0, labels: [name, english, ...others].map(squeeze).filter(Boolean) }));
+  // 적힌 이름이 어느 서브클래스인지 찾는다. "생명영역"처럼 다르게 적어도 가장 길게 맞는 것을 고른다
+  function subclassOf(info, written) {
+    const text = squeeze(written), best = subclassesOf(info).map(option => ({ option, size: Math.max(0, ...option.labels.filter(label => text.includes(label)).map(label => label.length)) })).sort((a, b) => b.size - a.size)[0];
+    return text && best.size ? best.option : null;
+  }
+  const isFreeSubclass = (info, written) => subclassOf(info, written)?.isFree === true;
+  const hasSubclass = (data, info) => isFreeSubclass(info, data?.subclass);
+  // 서브클래스 특성을 얻는 레벨
+  const subclassLevels = info => [...new Set(info.features.filter(({ subclass }) => subclass).map(({ level }) => level))];
   // 남은 횟수를 계산한다
   function usesOf(key, data, context) {
     return (USES[key] ?? []).map((rule, index) => { const max = Number(rule.max(context)) || 0, id = `${key}#${index}`; return { id, max, name: rule.name ?? '', unit: rule.unit ?? '회', left: Math.max(0, max - (Number(usedMap(data)[id]) || 0)), short: rule.short ? rule.short(max, context) : 0 }; }).filter(({ max }) => max > 0);
@@ -116,5 +127,5 @@ TRPG.classFeatures = (() => {
     return classList(info, level, withSubclass).flatMap(({ key, title, detail }) => [...(FIXED_GRANTS[key] ?? []), ...(/주문$/.test(title) ? [...detail.matchAll(/^- (\d+)레벨: (.+)$/gm)].flatMap(([, from, names]) => names.split(', ').map(name => [name, Number(from)])) : [])]).filter(([, from]) => from <= level);
   }
 
-  return { load, isReady: () => ready, classOf, levelOf, growthOf, contextOf, listFor, classList, hasSubclass, customOf, spend, shortRest, slotsOf, topSpellLevel, grantedSpells, LAST_LEVEL, SUBCLASS_LEVEL, EPIC_LEVEL };
+  return { load, isReady: () => ready, classOf, levelOf, growthOf, contextOf, listFor, classList, hasSubclass, subclassesOf, isFreeSubclass, subclassLevels, customOf, spend, shortRest, slotsOf, topSpellLevel, grantedSpells, LAST_LEVEL, SUBCLASS_LEVEL, EPIC_LEVEL };
 })();

@@ -55,7 +55,7 @@ TRPG.features = (() => {
   // 서브클래스를 아직 안 적었거나 무료 룰에 없는 것일 때 안내한다
   function subclassNote(info, data, editable) {
     const written = String(data.subclass ?? '').trim();
-    return make('div', { className: 'featureNote' }, make('p', { textContent: written ? `"${written}"은(는) 무료 룰에 없어 특성이 저절로 나오지 않습니다. "특성 추가"로 적어 주세요.` : '3레벨부터 서브클래스 특성을 얻습니다. 시트의 "서브클래스" 칸에 적어 주세요.' }), editable && !written && button(`${info.subclass} 고르기`, () => apply({ subclass: info.subclass }), ''));
+    return make('div', { className: 'featureNote' }, make('p', { textContent: written ? `"${written}"은(는) 무료 룰에 특성 설명이 없는 서브클래스입니다. 책을 보고 아래의 빈칸을 "고치기"로 채우거나 "특성 추가"로 적어 주세요.` : '3레벨부터 서브클래스 특성을 얻습니다. 하나를 고르거나 시트의 "서브클래스" 칸에 직접 적어 주세요. 특성 설명이 저절로 나오는 것은 첫 번째뿐입니다.' }), editable && !written && make('div', { className: 'chips' }, ...logic.subclassesOf(info).map(({ name }) => button(name, () => apply({ subclass: name }), 'chipPick'))));
   }
 
   // 휴식으로 횟수를 회복한다. 긴 휴식은 HP와 주문 슬롯까지 바뀌므로 확인한다

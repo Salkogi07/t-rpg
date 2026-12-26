@@ -176,6 +176,7 @@ TRPG.api = (() => {
     deleteShopItems: ids => unwrap(from('shop_items').delete().in('id', ids).select('id')),
     deleteShopItem: id => unwrap(from('shop_items').delete().eq('id', id).select('id').single()),
     buyItem: (item, character, quantity) => unwrap(client.rpc('buy_item_at', { p_item: item, p_character: character, p_quantity: quantity, ...noticePlace() })),
+    exchangeCoins: (shop, character, from, to, count) => unwrap(client.rpc('exchange_coins', { p_shop: shop, p_character: character, p_from: from, p_to: to, p_count: count, ...noticePlace() })),
     sellItem: (shop, character, item, quantity) => unwrap(client.rpc('sell_item_at', { p_shop: shop, p_character: character, p_item: item, p_quantity: quantity, ...noticePlace() })),
     saveItem: (target, item) => unwrap(client.rpc('save_item', { target, item })),
     removeItem: (target, itemId) => unwrap(client.rpc('remove_item', { target, item_id: itemId })),

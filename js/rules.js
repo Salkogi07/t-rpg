@@ -84,5 +84,5 @@ TRPG.rules = (() => {
   // 정확한 HP를 모르는 사람에게 보여 줄 겉모습. 데이터베이스의 private.vitality와 같은 기준이다
   function vitality(hp, hpMax) { const now = toNumber(hp), most = toNumber(hpMax); return now === null || !most ? '' : now <= 0 ? '쓰러짐' : now * 2 <= most ? '피투성이' : now < most ? '다침' : '멀쩡함'; }
 
-  return { payCoins, itemsOf, wealth, carry, ABILITIES, toNumber, derive, changeHp, hpShare, vitality, penalty, concentrationDc, markDeath, deathCount, clearDeath, longRest };
+  return { coinCount, payCoins, itemsOf, wealth, carry, ABILITIES, toNumber, derive, changeHp, hpShare, vitality, penalty, concentrationDc, markDeath, deathCount, clearDeath, longRest };
 })();

@@ -7,7 +7,7 @@ TRPG.chat = (() => {
   const KIND_NAMES = { say: '대사', action: '행동', narration: '지문', ooc: '잡담' };
   let entries = [], loadedChannel, hasMore = false, loadNumber = 0, editingId = null, lastSpeakerSetup = '', kindSpeaker = null, tidying = false;
   // 종류별 보기. 새 종류는 [열쇠, 이름, 고르는 조건]을 한 줄 더하면 된다
-  const VIEWS = [['all', '전체', () => true], ['story', '이야기', entry => entry.type === 'message' && entry.row.kind !== 'ooc' && !isSystem(entry.row)], ['ooc', '잡담', entry => entry.type === 'message' && entry.row.kind === 'ooc'], ['roll', '주사위', entry => entry.type === 'roll'], ['system', '전투·상점', entry => entry.type === 'message' && isSystem(entry.row)]];
+  const VIEWS = [['all', '전체', () => true], ['noOoc', '잡담 빼고', entry => entry.type !== 'message' || entry.row.kind !== 'ooc'], ['story', '이야기', entry => entry.type === 'message' && entry.row.kind !== 'ooc' && !isSystem(entry.row)], ['ooc', '잡담만', entry => entry.type === 'message' && entry.row.kind === 'ooc'], ['roll', '주사위', entry => entry.type === 'roll'], ['system', '전투·상점', entry => entry.type === 'message' && isSystem(entry.row)]];
   const isSystem = row => isCombatLog(row) || TRPG.tradeNotice.isTrade(row), VIEW_FILL = 20, VIEW_PAGES = 6;
   let view = 'all', stickBottom = true, filling = false;
   const chosen = new Set();
