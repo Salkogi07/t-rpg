@@ -195,7 +195,7 @@ TRPG.chat = (() => {
   // 대화 목록을 그린다. 맨 아래를 보고 있었다면 새 글을 따라간다
   // 전투 기록 한 줄에서 피해, 회복, HP, 겉모습을 색으로 구분한다. 이름 부분은 건드리지 않는다
   function combatLine(value) {
-    const cut = value.indexOf(': '); if (cut < 0 || value.startsWith('순서: ')) return make('p', { textContent: value });
+    const cut = value.indexOf(': '); if (cut < 0 || value.startsWith('순서: ') || value.startsWith('기습당함: ')) return make('p', { textContent: value });
     const parts = value.slice(cut + 2).split(/(피해 \d+|회복 \d+|\(HP -?\d+\/\d+\)|\((?:멀쩡함|다침|피투성이|쓰러짐)\)|의식을 잃음|쓰러짐|사망)/).filter(Boolean).map(part => {
       const hp = /^\(HP (-?\d+)\/(\d+)\)$/.exec(part), look = /^\((.+)\)$/.exec(part);
       if (hp) return TRPG.util.hpMeter({ hp: hp[1], hpMax: hp[2] });
@@ -244,7 +244,7 @@ TRPG.chat = (() => {
   // 주사위 결과 한 개를 만든다
   function rollRow(row) {
     const name = TRPG.diceTray.whoRolled(row);
-    return make('article', { className: 'message' }, avatarOf(row.character_id, name), make('div', { className: 'content' }, make('header', {}, make('b', { textContent: name }), make('small', { textContent: '주사위' }), make('time', { textContent: clock(row) })), TRPG.diceTray.rollCard(row)),
+    return make('article', { className: 'message' }, avatarOf(row.character_id, name), make('div', { className: 'content' }, make('header', {}, make('b', { textContent: name }), make('small', { textContent: row.speaker_name ? '적의 주사위' : '주사위' }), make('time', { textContent: clock(row) })), TRPG.diceTray.rollCard(row)),
       store.isAdmin() && make('div', { className: 'tools' }, make('button', { type: 'button', textContent: '삭제', onclick: async () => { if (!await TRPG.dialogs.confirm('이 주사위 결과를 삭제할까요?', '결과 삭제')) return; try { await api.deleteMany('dice_rolls', [row.id]); forget('roll', row.id); paintTimeline(); TRPG.diceTray.paint(); } catch (error) { report('Chat', error); } } })));
   }
 

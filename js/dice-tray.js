@@ -64,8 +64,8 @@ TRPG.diceTray = (() => {
         make('div', { className: 'faces' }, ...roll.results.map((value, index) => { const face = make('i', { textContent: value, className: index === dropped ? 'dropped' : '' }); face.style.background = (diceStage.COLORS[roll.color] || diceStage.COLORS.wine)[0]; face.style.color = (diceStage.COLORS[roll.color] || diceStage.COLORS.wine)[2]; return face; }))));
   }
 
-  // 굴린 사람 이름을 돌려준다
-  const whoRolled = roll => roll.character_id ? store.characterName(roll.character_id) : store.memberName(roll.roller_id);
+  // 굴린 사람 이름을 돌려준다. 키퍼가 적으로 굴렸으면 적의 이름이다
+  const whoRolled = roll => roll.speaker_name ? roll.speaker_name : roll.character_id ? store.characterName(roll.character_id) : store.memberName(roll.roller_id);
 
   // 권한과 최근 결과를 화면에 반영한다
   function paint() {
@@ -78,12 +78,12 @@ TRPG.diceTray = (() => {
   }
 
   // 서버에 굴림을 요청한다. 결과는 서버가 정한다
-  async function roll({ sides, count = 1, modifier = 0, mode = 'normal', label = '', characterId = null, secret = store.isAdmin() && byId('dice-secret').checked }) {
+  async function roll({ sides, count = 1, modifier = 0, mode = 'normal', label = '', characterId = null, speakerName = '', secret = store.isAdmin() && byId('dice-secret').checked }) {
     if (rolling) return;
     rolling = true; byId('dice-roll').disabled = true;
     const { channelId } = store.state, place = store.placeOf(store.canPost(channelId) ? channelId : null);
     try {
-      receive(await api.rollDice({ p_sides: sides, p_count: count, p_modifier: modifier, p_mode: mode, p_label: label.slice(0, 60), p_character: characterId || null, p_channel: place.channel_id, p_scene: place.scene_id, p_color: color, p_secret: secret }));
+      receive(await api.rollDice({ p_sides: sides, p_count: count, p_modifier: modifier, p_mode: mode, p_label: label.slice(0, 60), p_character: characterId || null, p_channel: place.channel_id, p_scene: place.scene_id, p_color: color, p_secret: secret, ...(speakerName && !characterId && { p_speaker: speakerName.slice(0, 60) }) }));
       TRPG.app.closeTray();
     } catch (error) { report('Dice', error); }
     rolling = false; byId('dice-roll').disabled = false;
