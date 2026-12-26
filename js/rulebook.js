@@ -27,7 +27,7 @@ TRPG.rulebook = (() => {
     { id: 'play', part: 'player', name: '게임 진행' }, { id: 'create', part: 'player', name: '캐릭터 만들기' }, { id: 'classes', part: 'player', name: '캐릭터 클래스' }, { id: 'origins', part: 'player', name: '배경과 종족' }, { id: 'feats', part: 'player', name: '재주' },
     { id: 'gear', part: 'player', name: '장비' }, { id: 'spells', part: 'player', name: '주문' }, { id: 'glossary', part: 'player', name: '룰 용어집' }, { id: 'run', part: 'keeper', name: '진행과 준비' }, { id: 'magicItems', part: 'keeper', name: '마법 물품' }, { id: 'monsters', part: 'monster', name: '몬스터 능력치표' },
   ];
-  const DATA_FILES = ['rules-play', 'rules-character', 'class-details', 'spells'].map(name => `js/data/${name}.js`);
+  const DATA_FILES = ['rules-play', 'rules-character', 'class-details', 'spells', 'book-only'].map(name => `js/data/${name}.js`);
   const RESULT_PAGE = 30, SEARCH_DELAY_MS = 150, WIDE_COLUMNS = 5;
   const CLASS_NAMES = ['바드', '클레릭', '드루이드', '팔라딘', '레인저', '소서러', '워록', '위저드'], RARITIES = ['일반', '고급', '희귀', '매우 희귀', '전설', '아티팩트', '종류마다 다름'], FRACTIONS = { 0.125: '1/8', 0.25: '1/4', 0.5: '1/2' };
   const CHALLENGE_BANDS = [[0, 0.5, '도전 지수 0~1/2'], [1, 2, '도전 지수 1~2'], [3, 4, '도전 지수 3~4'], [5, 8, '도전 지수 5~8'], [9, 12, '도전 지수 9~12'], [13, 30, '도전 지수 13 이상']];
@@ -36,7 +36,7 @@ TRPG.rulebook = (() => {
   // ---------- 자료를 장으로 바꾸기 ----------
   // 항목은 [제목, 내용, 검색어, { tags, open }]. 내용은 글, 표 { head, rows }, 작은 글 { note }, 능력치표 { block }이나 그 배열이다
   const spellChapters = () => Array.from({ length: 10 }, (_, level) => ({ id: 'spell-' + level, group: 'spells', name: level ? `${level}레벨 주문` : '소마법', filter: { name: '클래스', options: CLASS_NAMES }, items: TRPG.spells.filter(spell => spell.level === level).sort(byName).map(spell => [spell.name,
-    [{ note: `${spell.english} · ${spell.school} · ${spell.classes.join(', ')}` }, { note: `시전 ${spell.time} · 사거리 ${spell.range} · 구성요소 ${spell.components} · 지속 ${spell.duration}` }, spell.text, spell.upgrade && `높은 레벨: ${spell.upgrade}`], `${level ? level + '레벨 주문' : '소마법 cantrip'}`, { tags: spell.classes, spell: spell.name }]) }));
+    [{ note: `${spell.english} · ${spell.school} · ${spell.classes.join(', ')}` }, !spell.bookOnly && { note: `시전 ${spell.time} · 사거리 ${spell.range} · 구성요소 ${spell.components} · 지속 ${spell.duration}` }, spell.text, spell.upgrade && `높은 레벨: ${spell.upgrade}`], `${level ? level + '레벨 주문' : '소마법 cantrip'}`, { tags: spell.classes, spell: spell.name }]) }));
   const magicItemChapters = () => [...new Set(TRPG.magicItems.map(item => item.kind))].map((kind, index) => ({ id: 'magic-item-' + index, group: 'magicItems', name: kind, filter: { name: '등급', options: RARITIES }, items: TRPG.magicItems.filter(item => item.kind === kind).sort(byName).map(item => [item.name,
     [{ note: [item.english, item.rarity, item.attunement].filter(Boolean).join(' · ') }, item.text], '마법 물품', { tags: item.rarity.split(' / ') }]) }));
   const monsterChapters = () => CHALLENGE_BANDS.map(([low, high, name], index) => ({ id: 'monster-' + index, group: 'monsters', name, items: TRPG.monsters.filter(({ challenge }) => challenge >= low && challenge <= high).sort((a, b) => a.challenge - b.challenge || byName(a, b)).map(monster => [monster.name,
@@ -51,7 +51,7 @@ TRPG.rulebook = (() => {
   // 자료 파일을 불러와 목차 순서대로 장을 만든다. 몬스터 자료는 키퍼일 때만 불러온다
   async function load(forKeeper) {
     if (loadedChapters.has(forKeeper)) return loadedChapters.get(forKeeper);
-    await Promise.all([...DATA_FILES.map(TRPG.util.loadScript), forKeeper && TRPG.statBlock.load()]);
+    await Promise.all([...DATA_FILES.map(TRPG.util.loadScript), forKeeper && TRPG.statBlock.load()]); TRPG.bookOnly.merge();
     const all = [...TRPG.playRules, ...TRPG.characterRules, ...gearChapters(), ...spellChapters(), ...magicItemChapters(), ...(forKeeper ? monsterChapters() : [])];
     for (const chapter of all) chapter.entries = chapter.items.map(([title, body, words = '', extra = {}]) => { const parts = [body].flat().filter(Boolean); return { chapter, title, parts, ...extra, name: title.toLowerCase(), search: `${title} ${plain(parts)} ${words} ${chapter.name}`.toLowerCase() }; });
     const chapters = GROUPS.flatMap(group => all.filter(chapter => chapter.group === group.id)); loadedChapters.set(forKeeper, chapters); return chapters;

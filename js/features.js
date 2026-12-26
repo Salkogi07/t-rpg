@@ -33,9 +33,9 @@ TRPG.features = (() => {
     const facts = [...(now ? [now] : []), ...(uses.length && feature.source !== 'custom' ? [['회복', rechargeText(uses)]] : [])], inRules = feature.source === 'class' || feature.source === 'subclass';
     const table = feature.table && make('div', { className: 'ruleTable' }, make('table', {}, make('thead', {}, make('tr', {}, ...feature.table.head.map(text => make('th', { textContent: text })))), make('tbody', {}, ...feature.table.rows.map(row => make('tr', {}, ...row.map(text => make('td', { textContent: text })))))));
     return make('article', { className: 'featureCard', dataset: { feature: key } }, make('div', { className: 'featureTop' }, level && make('span', { className: 'levelTag', textContent: level + '레벨' }), make('h3', { textContent: title })),
-      ...uses.map(use => useRow(use, data, editable)), ...(feature.source === 'custom' ? [feature.text && make('p', { className: 'memoText', textContent: feature.text })] : ruleText.brief(feature.text, { withoutRecharge: uses.length > 0, facts })), table,
+      ...uses.map(use => useRow(use, data, editable)), ...(feature.bookOnly ? TRPG.bookNotes.panel(id, key, title) : feature.source === 'custom' ? [feature.text && make('p', { className: 'memoText', textContent: feature.text })] : ruleText.brief(feature.text, { withoutRecharge: uses.length > 0, facts })), table,
       make('div', { className: 'featureTools' }, toggleView && toggleView.button, ...(editable ? rolls.map(({ name, formula }) => button(`${name} ${formula} 굴리기`, () => TRPG.diceTray.roll({ ...TRPG.diceTray.parse(formula), label: name, characterId: id }), 'gold')) : []),
-        inRules && button('룰에서 보기', () => TRPG.app.openRule(...key.split('/'))), feature.source !== 'custom' && button('채팅에 올리기', () => TRPG.chat.share(`[특성] ${title}\n${feature.text || '표는 룰에서 볼 수 있습니다.'}`)), editable && feature.custom && button('고치기', () => edit(feature.custom))), toggleView && toggleView.place);
+        inRules && button('룰에서 보기', () => TRPG.app.openRule(...key.split('/'))), feature.source !== 'custom' && !feature.bookOnly && button('채팅에 올리기', () => TRPG.chat.share(`[특성] ${title}\n${feature.text || '표는 룰에서 볼 수 있습니다.'}`)), editable && feature.custom && button('고치기', () => edit(feature.custom))), toggleView && toggleView.place);
   }
 
   // 특성 화면과 여는 버튼을 갱신한다

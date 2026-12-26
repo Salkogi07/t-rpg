@@ -3,12 +3,12 @@
 // 새 횟수나 주사위는 아래 표에 한 줄만 더하면 된다
 TRPG.classFeatures = (() => {
   const { rules } = TRPG, { signed, loadScript } = TRPG.util;
-  const DATA_FILES = ['rules-character', 'class-details', 'subclasses', 'spells'].map(name => `js/data/${name}.js`), LAST_LEVEL = 20;
+  const DATA_FILES = ['rules-character', 'class-details', 'subclasses', 'spells', 'book-only'].map(name => `js/data/${name}.js`), LAST_LEVEL = 20;
   const POINTS = '점', EPIC_LEVEL = 19, SUBCLASS_LEVEL = 3;
   let ready = false;
 
   // 룰 자료를 한 번만 불러온다
-  async function load() { await Promise.all(DATA_FILES.map(loadScript)); ready = true; }
+  async function load() { await Promise.all(DATA_FILES.map(loadScript)); TRPG.bookOnly.merge(); ready = true; }
 
   // 시트에 적힌 클래스를 찾는다. 두 클래스가 함께 적혀 있으면(멀티클래스) 알 수 없으므로 null
   function classOf(data) {
@@ -91,9 +91,9 @@ TRPG.classFeatures = (() => {
   // 종족 이름과 재주 칸에 적힌 이름으로 룰 자료를 찾는다. 표로 된 내용은 parts에 그대로 둔다
   function originList(data) {
     const species = String(data.species ?? '').trim(), written = String(data.feats ?? '').split(/[\n,·]/).map(line => line.trim()).filter(Boolean), chapters = TRPG.characterRules;
-    const traits = species ? chapters.find(({ id, name }) => id.startsWith('species-') && species.includes(name))?.items.slice(1) ?? [] : [], feats = chapters.filter(({ group }) => group === 'feats').flatMap(({ items }) => items).filter(([title]) => written.some(line => line.startsWith(title)));
-    const convert = (kind, [title, body]) => ({ key: `${kind}/${title}`, title, level: null, text: typeof body === 'string' ? body : '', table: typeof body === 'string' ? null : body, detail: '', source: 'origin' });
-    return [...traits.map(item => convert('species', item)), ...feats.map(item => convert('feat', item))];
+    const traits = species ? chapters.find(({ id, name }) => id.startsWith('species-') && species.includes(name))?.items.slice(1) ?? [] : [], feats = chapters.filter(({ group }) => group === 'feats').flatMap(({ items }) => items), found = written.map(line => feats.filter(([title]) => line.startsWith(title)).sort(([one], [two]) => two.length - one.length)[0]).filter(Boolean);
+    const convert = (kind, [title, body, , extra]) => ({ bookOnly: !!extra?.bookOnly, key: `${kind}/${title}`, title, level: null, text: typeof body === 'string' ? body : '', table: typeof body === 'string' ? null : body, detail: '', source: 'origin' });
+    return [...traits.map(item => convert('species', item)), ...[...new Set(found)].map(item => convert('feat', item))];
   }
   // 시트의 모든 특성을 모은다: 클래스, 서브클래스, 종족과 재주, 직접 적은 것
   function listFor(data) {

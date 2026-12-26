@@ -13,6 +13,8 @@ TRPG.spellPicker = (() => {
   const freeRow = data => rowsOf(data).find(([row]) => !['level', 'name', 'time', 'range', 'note'].some(part => String(data[`spell${row}${part}`] ?? '').trim()))?.[0];
   // 주문 하나를 시트 칸에 맞는 값으로 바꾼다
   function rowPatch(row, spell) {
+    // 책에만 있는 주문은 이름과 레벨만 넣고, 나머지 칸은 직접 적게 비워 둔다
+    if (spell.bookOnly) return { ...clearPatch(row), [`spell${row}level`]: String(spell.level), [`spell${row}name`]: spell.name };
     const note = [/소모/.test(spell.components) || /금화/.test(spell.components) ? spell.components.replace(/^[VSM, ]+/, '').replace(/[()]/g, '') : '', /^집중/.test(spell.duration) ? spell.duration.replace(/^집중, /, '') : ''].filter(Boolean).join(', ');
     return { [`spell${row}level`]: String(spell.level), [`spell${row}name`]: spell.name, [`spell${row}time`]: spell.time.replace(/ \(의식 가능\)/, '').split(':')[0], [`spell${row}range`]: spell.range, [`spell${row}note`]: note, [`spell${row}C`]: /^집중/.test(spell.duration), [`spell${row}R`]: /의식 가능/.test(spell.time), [`spell${row}M`]: /M/.test(spell.components) };
   }
@@ -26,6 +28,7 @@ TRPG.spellPicker = (() => {
 
   // 주문 설명을 만든다. 주문 수치, 효과, 높은 레벨에서의 변화 순서다
   function describe(spell) {
+    if (spell.bookOnly) return [make('p', { className: 'cap', textContent: `${spell.english} · ${levelName(spell.level)} · ${spell.school} · ${spell.classes.join(', ')}` }), ...TRPG.bookNotes.panel(store.state.characterId, 'spell/' + spell.english, spell.name)];
     return [make('p', { className: 'cap', textContent: `${spell.english} · ${levelName(spell.level)} · ${spell.school} · ${spell.classes.join(', ')}` }), ruleText.pairs([['시전 시간', spell.time], ['사거리', spell.range], ['구성요소', spell.components], ['지속', spell.duration]]), ...ruleText.brief(spell.text), spell.upgrade ? ruleText.pairs([['높은 레벨', spell.upgrade]]) : ''];
   }
   // 주문 피해 주사위를 구한다. 소마법은 캐릭터 레벨 5, 11, 17에 늘어난다
@@ -33,7 +36,7 @@ TRPG.spellPicker = (() => {
   // 시트에서 누른 주문의 설명을 작은 창으로 연다
   function peek(spell) {
     if (!spell) return; const id = store.state.characterId, damage = damageOf(spell, logic.levelOf(TRPG.sheet.valuesOf(id)) ?? 1), close = () => byId('dialog').close();
-    TRPG.dialogs.open(make('div', { className: 'spellInfo' }, make('h2', { textContent: spell.name }), ...describe(spell), make('div', { className: 'actions' }, damage && store.canEdit(id) && button(`${damage.count}d${damage.sides} 굴리기`, () => { close(); TRPG.diceTray.roll({ ...damage, label: spell.name, characterId: id }); }, 'gold'), button('룰에서 보기', () => { close(); TRPG.app.openRule('spell', spell.name); }), button('채팅에 올리기', () => { close(); TRPG.chat.share(`[주문] ${spell.name}\n${spell.time} · ${spell.range} · ${spell.duration}\n${spell.text}${spell.upgrade ? `\n높은 레벨: ${spell.upgrade}` : ''}`); }), button('닫기', close, ''))));
+    TRPG.dialogs.open(make('div', { className: 'spellInfo' }, make('h2', { textContent: spell.name }), ...describe(spell), make('div', { className: 'actions' }, damage && store.canEdit(id) && button(`${damage.count}d${damage.sides} 굴리기`, () => { close(); TRPG.diceTray.roll({ ...damage, label: spell.name, characterId: id }); }, 'gold'), button('룰에서 보기', () => { close(); TRPG.app.openRule('spell', spell.name); }), !spell.bookOnly && button('채팅에 올리기', () => { close(); TRPG.chat.share(`[주문] ${spell.name}\n${spell.time} · ${spell.range} · ${spell.duration}\n${spell.text}${spell.upgrade ? `\n높은 레벨: ${spell.upgrade}` : ''}`); }), button('닫기', close, ''))));
   }
 
   // 주문 고르기 창을 연다. 처음에는 내 클래스와 쓸 수 있는 레벨만 보여 준다
@@ -52,7 +55,7 @@ TRPG.spellPicker = (() => {
       const found = TRPG.spells.filter(spell => (!pickClass.value || spell.classes.includes(pickClass.value) || granted.has(spell.name)) && (words.length ? words.every(word => `${spell.name} ${spell.name.replace(/\s/g, '')} ${spell.english}`.toLowerCase().includes(word)) && spell.level <= levels.at(-1) : spell.level === at)).sort((a, b) => rowOf.has(b) - rowOf.has(a) || a.level - b.level || a.name.localeCompare(b.name, 'ko'));
       list.replaceChildren(...(found.length ? found.map(spell => {
         const place = make('div', { className: 'spellOpen', hidden: !openInfo.has(spell) }, ...(openInfo.has(spell) ? describe(spell) : [])), has = rowOf.has(spell), toggle = button(openInfo.has(spell) ? '접기' : '설명', () => { if (!openInfo.delete(spell)) openInfo.add(spell); paint(); });
-        return make('article', { className: 'spellRow' }, make('div', {}, make('b', { textContent: spell.name }), make('small', { textContent: [spell.english, words.length && levelName(spell.level), spell.time.split(':')[0], spell.range, /^집중/.test(spell.duration) && '집중'].filter(Boolean).join(' · ') })), has && make('span', { className: 'spellMine', textContent: granted.has(spell.name) ? '항상 준비' : '시트에 있음' }), toggle,
+        return make('article', { className: 'spellRow' }, make('div', {}, make('b', { textContent: spell.name }), make('small', { textContent: [spell.english, words.length && levelName(spell.level), spell.bookOnly && '책에만 있음', spell.time.split(':')[0], spell.range, /^집중/.test(spell.duration) && '집중'].filter(Boolean).join(' · ') })), has && make('span', { className: 'spellMine', textContent: granted.has(spell.name) ? '항상 준비' : '시트에 있음' }), toggle,
           has ? button('빼기', () => remove(rowOf.get(spell), spell)) : button('추가', () => add(spell), ''), place);
       }) : [make('p', { textContent: '찾는 주문이 없습니다.' })]));
     }
