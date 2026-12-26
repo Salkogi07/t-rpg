@@ -3,7 +3,7 @@
 // 새 횟수나 주사위는 아래 표에 한 줄만 더하면 된다
 TRPG.classFeatures = (() => {
   const { rules } = TRPG, { signed, loadScript } = TRPG.util;
-  const DATA_FILES = ['rules-character', 'class-details', 'subclasses', 'spells', 'book-only'].map(name => `js/data/${name}.js`), LAST_LEVEL = 20;
+  const DATA_FILES = ['rules-character', 'class-details', 'subclasses', 'spells', 'rule-details', 'book-only'].map(name => `js/data/${name}.js`), LAST_LEVEL = 20;
   const POINTS = '점', EPIC_LEVEL = 19, SUBCLASS_LEVEL = 3;
   let ready = false;
 
@@ -92,7 +92,7 @@ TRPG.classFeatures = (() => {
   function originList(data) {
     const species = String(data.species ?? '').trim(), written = String(data.feats ?? '').split(/[\n,·]/).map(line => line.trim()).filter(Boolean), chapters = TRPG.characterRules;
     const traits = species ? chapters.find(({ id, name }) => id.startsWith('species-') && species.includes(name))?.items.slice(1) ?? [] : [], feats = chapters.filter(({ group }) => group === 'feats').flatMap(({ items }) => items), found = written.map(line => feats.filter(([title]) => line.startsWith(title)).sort(([one], [two]) => two.length - one.length)[0]).filter(Boolean);
-    const convert = (kind, [title, body, , extra]) => ({ bookOnly: !!extra?.bookOnly, key: extra?.noteKey ?? `${kind}/${title}`, title, level: null, text: typeof body === 'string' ? body : '', table: typeof body === 'string' ? null : body, detail: '', source: 'origin' });
+    const convert = (kind, [title, body, , extra]) => ({ bookOnly: !!extra?.bookOnly, key: extra?.noteKey ?? `${kind}/${title}`, title, level: null, text: typeof body === 'string' ? body : '', table: typeof body === 'string' ? null : body, detail: TRPG.ruleDetails.traits[`${kind}/${title}`] ?? '', source: 'origin' });
     return [...traits.map(item => convert('species', item)), ...[...new Set(found)].map(item => convert('feat', item))];
   }
   // 무료 룰에 없는 서브클래스는 얻은 레벨마다 책을 보고 적을 칸을 만든다

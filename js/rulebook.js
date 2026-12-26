@@ -27,7 +27,7 @@ TRPG.rulebook = (() => {
     { id: 'play', part: 'player', name: '게임 진행' }, { id: 'create', part: 'player', name: '캐릭터 만들기' }, { id: 'classes', part: 'player', name: '캐릭터 클래스' }, { id: 'origins', part: 'player', name: '배경과 종족' }, { id: 'feats', part: 'player', name: '재주' },
     { id: 'gear', part: 'player', name: '장비' }, { id: 'spells', part: 'player', name: '주문' }, { id: 'glossary', part: 'player', name: '룰 용어집' }, { id: 'run', part: 'keeper', name: '진행과 준비' }, { id: 'magicItems', part: 'keeper', name: '마법 물품' }, { id: 'monsters', part: 'monster', name: '몬스터 능력치표' },
   ];
-  const DATA_FILES = ['rules-play', 'rules-character', 'class-details', 'subclasses', 'spells', 'book-only'].map(name => `js/data/${name}.js`);
+  const DATA_FILES = ['rules-play', 'rules-character', 'class-details', 'subclasses', 'spells', 'rule-details', 'book-only'].map(name => `js/data/${name}.js`);
   const RESULT_PAGE = 30, SEARCH_DELAY_MS = 150, WIDE_COLUMNS = 5;
   const CLASS_NAMES = ['바드', '클레릭', '드루이드', '팔라딘', '레인저', '소서러', '워록', '위저드'], RARITIES = ['일반', '고급', '희귀', '매우 희귀', '전설', '아티팩트', '종류마다 다름'], FRACTIONS = { 0.125: '1/8', 0.25: '1/4', 0.5: '1/2' };
   const CHALLENGE_BANDS = [[0, 0.5, '도전 지수 0~1/2'], [1, 2, '도전 지수 1~2'], [3, 4, '도전 지수 3~4'], [5, 8, '도전 지수 5~8'], [9, 12, '도전 지수 9~12'], [13, 30, '도전 지수 13 이상']];
@@ -36,7 +36,7 @@ TRPG.rulebook = (() => {
   // ---------- 자료를 장으로 바꾸기 ----------
   // 항목은 [제목, 내용, 검색어, { tags, open }]. 내용은 글, 표 { head, rows }, 작은 글 { note }, 능력치표 { block }이나 그 배열이다
   const spellChapters = () => Array.from({ length: 10 }, (_, level) => ({ id: 'spell-' + level, group: 'spells', name: level ? `${level}레벨 주문` : '소마법', filter: { name: '클래스', options: CLASS_NAMES }, items: TRPG.spells.filter(spell => spell.level === level).sort(byName).map(spell => [spell.name,
-    [{ note: `${spell.english} · ${spell.school} · ${spell.classes.join(', ')}` }, !spell.bookOnly && { note: `시전 ${spell.time} · 사거리 ${spell.range} · 구성요소 ${spell.components} · 지속 ${spell.duration}` }, spell.text, spell.upgrade && `높은 레벨: ${spell.upgrade}`], `${level ? level + '레벨 주문' : '소마법 cantrip'}`, { tags: spell.classes, spell: spell.name, ...(spell.bookOnly && { noteKey: 'spell/' + spell.english }) }]) }));
+    [{ note: `${spell.english} · ${spell.school} · ${spell.classes.join(', ')}` }, !spell.bookOnly && { note: `시전 ${spell.time} · 사거리 ${spell.range} · 구성요소 ${spell.components} · 지속 ${spell.duration}` }, spell.text, spell.upgrade && `높은 레벨: ${spell.upgrade}`], `${level ? level + '레벨 주문' : '소마법 cantrip'}`, { tags: spell.classes, spell: spell.name, detail: TRPG.ruleDetails.spells[spell.english], ...(spell.bookOnly && { noteKey: 'spell/' + spell.english }) }]) }));
   const magicItemChapters = () => [...new Set(TRPG.magicItems.map(item => item.kind))].map((kind, index) => ({ id: 'magic-item-' + index, group: 'magicItems', name: kind, filter: { name: '등급', options: RARITIES }, items: TRPG.magicItems.filter(item => item.kind === kind).sort(byName).map(item => [item.name,
     [{ note: [item.english, item.rarity, item.attunement].filter(Boolean).join(' · ') }, item.text], '마법 물품', { tags: item.rarity.split(' / ') }]) }));
   const monsterChapters = () => CHALLENGE_BANDS.map(([low, high, name], index) => ({ id: 'monster-' + index, group: 'monsters', name, items: TRPG.monsters.filter(({ challenge }) => challenge >= low && challenge <= high).sort((a, b) => a.challenge - b.challenge || byName(a, b)).map(monster => [monster.name,
@@ -53,7 +53,7 @@ TRPG.rulebook = (() => {
     if (loadedChapters.has(forKeeper)) return loadedChapters.get(forKeeper);
     await Promise.all([...DATA_FILES.map(TRPG.util.loadScript), forKeeper && TRPG.statBlock.load()]); TRPG.bookOnly.merge();
     const all = [...TRPG.playRules, ...TRPG.characterRules, ...gearChapters(), ...spellChapters(), ...magicItemChapters(), ...(forKeeper ? monsterChapters() : [])];
-    for (const chapter of all) chapter.entries = chapter.items.map(([title, body, words = '', extra = {}]) => { const parts = [body].flat().filter(Boolean); return { chapter, title, parts, ...extra, name: title.toLowerCase(), search: `${title} ${plain(parts)} ${words} ${chapter.name}`.toLowerCase() }; });
+    for (const chapter of all) chapter.entries = chapter.items.map(([title, body, words = '', extra = {}]) => { const parts = [body].flat().filter(Boolean), detail = extra.detail ?? (chapter.group === 'feats' || chapter.id.startsWith('species-') ? TRPG.ruleDetails.traits[`${chapter.group === 'feats' ? 'feat' : 'species'}/${title}`] : undefined); return { chapter, title, parts, ...extra, detail, name: title.toLowerCase(), search: `${title} ${plain(parts)} ${words} ${chapter.name} ${detail ?? ''}`.toLowerCase() }; });
     const chapters = GROUPS.flatMap(group => all.filter(chapter => chapter.group === group.id)); loadedChapters.set(forKeeper, chapters); return chapters;
   }
   // 내용을 채팅과 검색에 쓰는 글로 바꾼다
@@ -95,9 +95,10 @@ TRPG.rulebook = (() => {
     // 항목 하나를 만든다. 찾기 결과에는 어느 장인지 함께 보여 준다
     function article(entry, withChapter = false) {
       if (entry.feature) return featureArticle(entry, withChapter);
+      const view = entry.detail && TRPG.ruleText.detailToggle(entry.detail); if (view) view.button.classList.add('share');
       const wide = entry.parts.some(value => value.rows && value.head.length >= WIDE_COLUMNS);
       return make('article', { className: wide ? 'wideRule' : '' }, withChapter && button(`${groupOf(entry.chapter).name} / ${entry.chapter.name}`, () => openChapter(entry.chapter), 'rulePath'), make('h3', { textContent: entry.title }), ...(entry.noteKey ? [TRPG.bookNotes.panel(entry.noteKey, entry.title)] : entry.parts.flatMap(partView)),
-        (share || (openItem && entry.open)) && make('div', { className: 'ruleTools' }, sheet && entry.spell && spellButton(entry.spell), share && !entry.noteKey && button('채팅에 올리기', () => share(`[룰] ${entry.title}\n${plain(entry.parts)}`), 'plain share'), openItem && entry.open && button('도감에서 보기', () => openItem(entry.open), 'plain share')));
+        (view || share || (openItem && entry.open)) && make('div', { className: 'ruleTools' }, view && view.button, sheet && entry.spell && spellButton(entry.spell), share && !entry.noteKey && button('채팅에 올리기', () => share(`[룰] ${entry.title}\n${plain(entry.parts)}`), 'plain share'), openItem && entry.open && button('도감에서 보기', () => openItem(entry.open), 'plain share')), view && view.place);
     }
     // 장을 열고 맨 위로 옮긴다
     function openChapter(chapter) { current = chapter; part = groupOf(chapter).part; tag = 'all'; search.value = ''; paint(); setToc(false); body.scrollIntoView({ block: 'start' }); }
