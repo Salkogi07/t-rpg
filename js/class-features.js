@@ -92,13 +92,13 @@ TRPG.classFeatures = (() => {
   function originList(data) {
     const species = String(data.species ?? '').trim(), written = String(data.feats ?? '').split(/[\n,·]/).map(line => line.trim()).filter(Boolean), chapters = TRPG.characterRules;
     const traits = species ? chapters.find(({ id, name }) => id.startsWith('species-') && species.includes(name))?.items.slice(1) ?? [] : [], feats = chapters.filter(({ group }) => group === 'feats').flatMap(({ items }) => items), found = written.map(line => feats.filter(([title]) => line.startsWith(title)).sort(([one], [two]) => two.length - one.length)[0]).filter(Boolean);
-    const convert = (kind, [title, body, , extra]) => ({ bookOnly: !!extra?.bookOnly, key: `${kind}/${title}`, title, level: null, text: typeof body === 'string' ? body : '', table: typeof body === 'string' ? null : body, detail: '', source: 'origin' });
+    const convert = (kind, [title, body, , extra]) => ({ bookOnly: !!extra?.bookOnly, key: extra?.noteKey ?? `${kind}/${title}`, title, level: null, text: typeof body === 'string' ? body : '', table: typeof body === 'string' ? null : body, detail: '', source: 'origin' });
     return [...traits.map(item => convert('species', item)), ...[...new Set(found)].map(item => convert('feat', item))];
   }
   // 무료 룰에 없는 서브클래스는 얻은 레벨마다 책을 보고 적을 칸을 만든다
   function bookSubclassList(data, info, level) {
     const written = String(data.subclass ?? '').trim(); if (!written || isFreeSubclass(info, written)) return []; const known = subclassOf(info, written);
-    return subclassLevels(info).filter(from => from <= level).map(from => ({ key: `subclass/${known?.english ?? written.slice(0, 60)}/${from}`, title: `${written.slice(0, 40)} 특성`, level: from, text: '', detail: '', source: 'subclass', bookOnly: true }));
+    return subclassLevels(info).filter(from => from <= level).map(from => ({ key: `subclass/${known?.english ?? written.slice(0, 60)}/${from}`, title: `${known?.name ?? written.slice(0, 40)} ${from}레벨 특성`, level: from, text: '', detail: '', source: 'subclass', bookOnly: true }));
   }
   // 시트의 모든 특성을 모은다: 클래스, 서브클래스, 종족과 재주, 직접 적은 것
   function listFor(data) {

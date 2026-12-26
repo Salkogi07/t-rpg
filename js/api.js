@@ -37,16 +37,16 @@ TRPG.api = (() => {
   // 화면에 필요한 기본 데이터를 한 번에 읽는다
   async function loadAll() {
     // 로그인하지 않으면 서버가 아무것도 주지 않으므로 묻지 않는다
-    if (!TRPG.store.state.userId) return { settings: null, profiles: [], characters: [], rolls: [], encounter: null, scenes: [], shops: { shops: [], items: [] }, maps: [], requests: [], npcStats: [] };
-    const [settings, profiles, characters, rolls, encounter, scenes, shops, maps, requests, npcStats] = await Promise.all([
+    if (!TRPG.store.state.userId) return { settings: null, profiles: [], characters: [], rolls: [], encounter: null, scenes: [], shops: { shops: [], items: [] }, maps: [], requests: [], npcStats: [], notes: [] };
+    const [settings, profiles, characters, rolls, encounter, scenes, shops, maps, requests, npcStats, notes] = await Promise.all([
       unwrap(from('settings').select('*').maybeSingle()),
       unwrap(from('profiles').select('*').order('created_at')),
       unwrap(from('characters').select('*').order('created_at')),
       unwrap(from('dice_rolls').select('*').order('id', { ascending: false }).limit(30)),
       unwrap(from('encounter').select('*').maybeSingle()),
-      loadScenes(), loadShops(), loadMaps(), loadRequests(), loadNpcStats(),
+      loadScenes(), loadShops(), loadMaps(), loadRequests(), loadNpcStats(), unwrap(from('party_notes').select('*')),
     ]);
-    return { settings, profiles, characters, rolls, encounter, scenes, shops, maps, requests, npcStats };
+    return { settings, profiles, characters, rolls, encounter, scenes, shops, maps, requests, npcStats, notes };
   }
   const loadScenes = () => unwrap(from('scenes').select('*').order('created_at'));
   const loadMaps = () => unwrap(from('maps').select('*').order('created_at'));
@@ -73,7 +73,7 @@ TRPG.api = (() => {
   // 표의 변경을 실시간으로 받는다
   function subscribe(onChange, onStatus) {
     const channel = client.channel('trpg-live');
-    for (const table of ['settings', 'profiles', 'characters', 'messages', 'dice_rolls', 'encounter', 'scenes', 'live_revisions', 'npc_stats'])
+    for (const table of ['settings', 'profiles', 'characters', 'messages', 'dice_rolls', 'encounter', 'scenes', 'live_revisions', 'npc_stats', 'party_notes'])
       channel.on('postgres_changes', { event: '*', schema: 'public', table }, payload => onChange(table, payload));
     channel.subscribe(onStatus);
     return () => client.removeChannel(channel);
@@ -145,6 +145,7 @@ TRPG.api = (() => {
   return {
     configProblem, connect, loadAll, loadHistory, subscribe, saveAvatar, join,
     avatarUrl: async (path, seconds) => (await unwrap(client.storage.from(AVATAR_BUCKET).createSignedUrl(path, seconds))).signedUrl,
+    saveNote: (key, title, body, seen) => unwrap(client.rpc('save_party_note', { p_key: key, p_title: title, p_body: body, p_seen: seen })),
     createShareLink: (scene, showOoc, days) => unwrap(client.rpc('create_share_link', { p_scene: scene, p_show_ooc: showOoc, p_days: days })),
     loadShareLinks: () => unwrap(from('share_links').select('id, scene_id, show_ooc, created_at, expires_at').order('created_at')),
     deleteShareLink: id => unwrap(from('share_links').delete().eq('id', id).select('id').single()),

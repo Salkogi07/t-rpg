@@ -1,7 +1,7 @@
 'use strict';
 // 여러 화면이 함께 보는 현재 상태와 권한 판단
 TRPG.store = (() => {
-  const state = { userId: null, settings: null, profiles: new Map(), characters: new Map(), scenes: new Map(), rolls: [], encounter: null, requests: [], npcStats: new Map(), shops: new Map(), shopItems: new Map(), maps: new Map(), dock: null, storeId: null, characterId: null, channelId: null };
+  const state = { userId: null, settings: null, profiles: new Map(), characters: new Map(), scenes: new Map(), rolls: [], encounter: null, requests: [], npcStats: new Map(), notes: new Map(), shops: new Map(), shopItems: new Map(), maps: new Map(), dock: null, storeId: null, characterId: null, channelId: null };
 
   const role = () => state.profiles.get(state.userId)?.role ?? null;
   // 진행 권한이 있는 역할: 관리자(owner)는 키퍼(admin)의 일을 모두 할 수 있다

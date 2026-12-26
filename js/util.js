@@ -42,7 +42,7 @@ TRPG.util = (() => {
     const code = error?.code, text = String(error?.message || '');
     if (code === '42501' || error?.statusCode === '403' || /row-level security/.test(text)) return '이 작업을 할 권한이 없습니다';
     if (/character_exists/.test(text)) return '이미 내 캐릭터가 있습니다. 더 필요하면 키퍼에게 부탁해 주세요';
-    const deal = [[/not_enough_money/, '가진 돈이 부족합니다'], [/out_of_stock/, '재고가 부족합니다'], [/shop_closed/, '지금은 살 수 없는 물품입니다. 상점이 닫혔을 수 있습니다'], [/uneven_coins/, '딱 나누어떨어지는 만큼만 바꿀 수 있습니다'], [/invalid_coins/, '시트의 동전 칸을 숫자로만 적어 주세요'], [/too_many_items/, '물품은 200종류까지 적을 수 있습니다'], [/invalid_item/, '물품의 이름, 수량, 무게, 가격을 확인해 주세요'], [/invalid_scene/, '소장에는 그 장의 참가자만 넣을 수 있습니다'], [/no_combat/, '진행 중인 전투가 없습니다'], [/already_in_combat/, '이미 전투에 참가하고 있습니다']].find(([pattern]) => pattern.test(text));
+    const deal = [[/not_enough_money/, '가진 돈이 부족합니다'], [/out_of_stock/, '재고가 부족합니다'], [/shop_closed/, '지금은 살 수 없는 물품입니다. 상점이 닫혔을 수 있습니다'], [/note_changed/, '그사이 다른 사람이 고쳤습니다. 적은 글을 복사해 두고 창을 다시 열어 주세요'], [/too_many_notes/, '설명은 1000개까지 적을 수 있습니다'], [/uneven_coins/, '딱 나누어떨어지는 만큼만 바꿀 수 있습니다'], [/invalid_coins/, '시트의 동전 칸을 숫자로만 적어 주세요'], [/too_many_items/, '물품은 200종류까지 적을 수 있습니다'], [/invalid_item/, '물품의 이름, 수량, 무게, 가격을 확인해 주세요'], [/invalid_scene/, '소장에는 그 장의 참가자만 넣을 수 있습니다'], [/no_combat/, '진행 중인 전투가 없습니다'], [/already_in_combat/, '이미 전투에 참가하고 있습니다']].find(([pattern]) => pattern.test(text));
     if (deal) return deal[1];
     if (/rate_limited/.test(text)) return '너무 빠릅니다. 잠시 뒤 다시 시도해 주세요';
     if (/Invalid login credentials/i.test(text)) return '아이디 또는 비밀번호가 맞지 않습니다';

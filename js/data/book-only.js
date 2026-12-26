@@ -1,7 +1,7 @@
 'use strict';
-// 무료 룰에는 없고 플레이어 핸드북(2024)에만 있는 것의 이름 목록. 효과 설명은 넣지 않고, 각자 책을 보고 시트에 적는다. 한국어 이름은 비공식 번역임
+// 무료 룰에는 없고 플레이어 핸드북(2024)에만 있는 것의 이름 목록. 효과 설명은 넣지 않고, 파티가 책을 보고 적은 글(party_notes)을 함께 보여 준다. 한국어 이름은 비공식 번역임
 TRPG.bookOnly = (() => {
-  const NOTICE = '플레이어 핸드북에만 있는 내용이라 이름만 넣었음. 효과는 책을 보고 시트에 직접 적음.', B = '바드', C = '클레릭', D = '드루이드', P = '팔라딘', R = '레인저', S = '소서러', L = '워록', W = '위저드';
+  const NOTICE = '플레이어 핸드북에만 있는 내용이라 이름만 넣었음. 효과는 파티가 책을 보고 적음.', B = '바드', C = '클레릭', D = '드루이드', P = '팔라딘', R = '레인저', S = '소서러', L = '워록', W = '위저드';
   // [이름, 영문, 레벨, 학파, 클래스]
   const SPELLS = [
     ['칼날 막기', 'Blade Ward', 0, '방호', [B, S, L, W]], ['친구', 'Friends', 0, '환혹', [B, S, L, W]], ['정신 조각', 'Mind Sliver', 0, '환혹', [S, L, W]], ['가시 채찍', 'Thorn Whip', 0, '변환', [D]], ['천둥 손뼉', 'Thunderclap', 0, '방출', [B, D, S, L, W]], ['망자의 종소리', 'Toll the Dead', 0, '사령', [C, L, W]], ['광휘의 말', 'Word of Radiance', 0, '방출', [C]],
@@ -26,13 +26,13 @@ TRPG.bookOnly = (() => {
   // 불러온 룰 자료에 이름을 더한다. 여러 화면이 불러도 한 번만 더한다
   function merge() {
     if (merged || !TRPG.spells || !TRPG.characterRules || !TRPG.subclasses) return; merged = true;
-    const entry = ([name, english]) => [name, NOTICE, english, { bookOnly: true }];
+    const entry = (kind, [name, english]) => [name, NOTICE, english, { bookOnly: true, noteKey: `${kind}/${english}` }], kindOf = id => id === 'backgrounds' ? 'background' : 'feat';
     TRPG.spells.push(...SPELLS.map(([name, english, level, school, classes]) => ({ name, english, level, school, classes, time: '', range: '', components: '', duration: '', text: NOTICE, upgrade: '', bookOnly: true })));
-    for (const [id, rows] of Object.entries(ENTRIES)) TRPG.characterRules.find(chapter => chapter.id === id).items.push(...rows.map(entry));
+    for (const [id, rows] of Object.entries(ENTRIES)) TRPG.characterRules.find(chapter => chapter.id === id).items.push(...rows.map(row => entry(kindOf(id), row)));
     // 클래스마다 고를 수 있는 서브클래스를 룰에서도 찾을 수 있게 한다
-    for (const [english, [free, ...others]] of Object.entries(TRPG.subclasses)) { const chapter = TRPG.characterRules.find(({ id }) => id === 'class-' + english.toLowerCase()); chapter.items.push(['서브클래스 종류', { head: ['이름', '영문', '설명'], rows: [[free[0], free[1], '위에 있음'], ...others.map(([name, original]) => [name, original, '책에만 있음'])] }, english + ' subclass']); }
+    for (const [english, [free, ...others]] of Object.entries(TRPG.subclasses)) { const chapter = TRPG.characterRules.find(({ id }) => id === 'class-' + english.toLowerCase()); chapter.items.push(['서브클래스 종류', { head: ['이름', '영문', '설명'], rows: [[free[0], free[1], '위에 있음'], ...others.map(([name, original]) => [name, original, '파티가 적음'])] }, english + ' subclass']); const levels = [...new Set(TRPG.characterClasses.find(info => info.english === english).features.filter(({ subclass }) => subclass).map(({ level }) => level))]; chapter.items.push(...others.flatMap(([name, original]) => levels.map(level => [`${name} ${level}레벨 특성`, NOTICE, `${original} ${english} 서브클래스`, { bookOnly: true, noteKey: `subclass/${original}/${level}` }]))); }
     const lastSpecies = TRPG.characterRules.findLastIndex(({ id }) => id.startsWith('species-'));
-    TRPG.characterRules.splice(lastSpecies + 1, 0, ...SPECIES.map(([name, english]) => ({ id: 'species-' + english.toLowerCase(), group: 'origins', name, items: [['기본', NOTICE, english], entry([`${name} 특성`, english])] })));
+    TRPG.characterRules.splice(lastSpecies + 1, 0, ...SPECIES.map(([name, english]) => ({ id: 'species-' + english.toLowerCase(), group: 'origins', name, items: [['기본', NOTICE, english], entry('species', [`${name} 특성`, english])] })));
   }
   return { NOTICE, merge };
 })();

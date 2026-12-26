@@ -28,7 +28,7 @@ TRPG.spellPicker = (() => {
 
   // 주문 설명을 만든다. 주문 수치, 효과, 높은 레벨에서의 변화 순서다
   function describe(spell) {
-    if (spell.bookOnly) return [make('p', { className: 'cap', textContent: `${spell.english} · ${levelName(spell.level)} · ${spell.school} · ${spell.classes.join(', ')}` }), ...TRPG.bookNotes.panel(store.state.characterId, 'spell/' + spell.english, spell.name)];
+    if (spell.bookOnly) return [make('p', { className: 'cap', textContent: `${spell.english} · ${levelName(spell.level)} · ${spell.school} · ${spell.classes.join(', ')}` }), TRPG.bookNotes.panel('spell/' + spell.english, spell.name)];
     return [make('p', { className: 'cap', textContent: `${spell.english} · ${levelName(spell.level)} · ${spell.school} · ${spell.classes.join(', ')}` }), ruleText.pairs([['시전 시간', spell.time], ['사거리', spell.range], ['구성요소', spell.components], ['지속', spell.duration]]), ...ruleText.brief(spell.text), spell.upgrade ? ruleText.pairs([['높은 레벨', spell.upgrade]]) : ''];
   }
   // 주문 피해 주사위를 구한다. 소마법은 캐릭터 레벨 5, 11, 17에 늘어난다

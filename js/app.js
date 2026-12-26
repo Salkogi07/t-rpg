@@ -200,6 +200,7 @@ TRPG.app = (() => {
       if (!known || Date.parse(row.updated_at) < Date.parse(known.updated_at)) return;
       known.data = { ...known.data, ...row.data }; paint();
     },
+    party_notes: payload => TRPG.bookNotes.receive(payload),
     live_revisions: ({ new: row }) => refreshTopic(row.topic),
     encounter: ({ new: row }) => { state.encounter = row; TRPG.keeper.paintBanner(); },
     messages: ({ eventType, new: row, old }) => eventType === 'DELETE' ? TRPG.chat.removeEntry('message', old.id) : (TRPG.chat.addEntry('message', row), eventType === 'INSERT' && TRPG.storefront.receive(row)),
@@ -217,7 +218,7 @@ TRPG.app = (() => {
     try {
       const data = await api.loadAll();
       if (number !== session) return;
-      state.settings = data.settings; state.encounter = data.encounter; state.requests = data.requests; TRPG.shop.apply(data.shops); TRPG.maps.apply(data.maps); state.scenes = new Map(data.scenes.map(row => [row.id, row])); state.profiles = new Map(data.profiles.map(row => [row.id, row])); state.npcStats = new Map(data.npcStats.map(row => [row.character_id, row])); state.characters = new Map(data.characters.map(row => [row.id, store.withStats(row)]));
+      state.settings = data.settings; state.encounter = data.encounter; state.requests = data.requests; TRPG.bookNotes.apply(data.notes); TRPG.shop.apply(data.shops); TRPG.maps.apply(data.maps); state.scenes = new Map(data.scenes.map(row => [row.id, row])); state.profiles = new Map(data.profiles.map(row => [row.id, row])); state.npcStats = new Map(data.npcStats.map(row => [row.character_id, row])); state.characters = new Map(data.characters.map(row => [row.id, store.withStats(row)]));
       const known = new Set(state.rolls.map(roll => roll.id)), firstLoad = !ready;
       const missed = data.rolls.filter(roll => !known.has(roll.id) && !firstLoad && Date.now() - Date.parse(roll.created_at) < FRESH_ROLL_MS);
       const old = data.rolls.filter(roll => !missed.includes(roll));
