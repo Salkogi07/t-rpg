@@ -231,3 +231,4 @@ dialog.photo{width:min(1200px,96vw);padding:12px}.photoStage{display:grid;place-
 #sidebar[hidden]~main{grid-column:1/-1}
 .featureNote>p,.featureNote>.subclassMemo{flex:1 1 100%}.subclassMemo{margin:0;max-height:50vh;overflow-y:auto}.subclassMemo[hidden]{display:none}
 .partyNote{display:grid;gap:8px}.partyNote p{margin:0}.partyNote .ruleTools{margin:0}
+.itemDetail{margin:12px 0}.itemDetail .ruleDetail{margin-top:12px}

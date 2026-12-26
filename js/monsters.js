@@ -332,4 +332,10 @@ TRPG.monsters = [
   ["고룡 금룡", "Ancient Gold Dragon", 24, 62000, 22, 546, 16, 27, 9, [["찢기", 17, "2d8+10"]]],
   ["고룡 적룡", "Ancient Red Dragon", 24, 62000, 22, 507, 14, 26, 9, [["찢기", 17, "2d8+10"]]],
   ["타라스크", "Tarrasque", 30, 155000, 25, 697, 18, 19, 10, [["물기", 19, "4d12+10"], ["할퀴기", 19, "4d8+10"], ["꼬리", 19, "3d8+10"]]],
+  // D&D Beyond의 무료 규칙(Basic Rules 2024)에만 있는 몬스터. 수치만 옮기고 설명은 새로 적음
+  ["슬라드 올챙이", "Slaad Tadpole", 0.125, 25, 12, 7, 2, 7, 0, [["물기", 4, "1d6+2"]]],
+  ["불리워그 전사", "Bullywug Warrior", 0.25, 50, 15, 11, 2, 10, 1, [["곤충 레이피어", 4, "1d8+2"]]],
+  ["캐리언 크롤러", "Carrion Crawler", 2, 450, 13, 51, 1, 15, 3, [["물기", 4, "2d4+2"]]],
+  ["노식", "Nothic", 2, 450, 15, 45, 3, 14, 3, [["할퀴기", 5, "1d10+3"]]],
+  ["불리워그 늪 현자", "Bullywug Bog Sage", 4, 1100, 16, 52, 3, 13, 4, [["늪 지팡이", 5, "1d8+3"]]],
 ].map(([name, english, challenge, xp, ac, hp, initiative, passive, conSave, attacks]) => ({ name, english, challenge, xp, ac, hp, initiative, passive, conSave, attacks }));

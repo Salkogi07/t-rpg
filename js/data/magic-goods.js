@@ -43,7 +43,7 @@
   // 마법 물품 하나를 도감 물품으로 바꾼다. 값을 매길 수 없는 물품은 priceless로 표시한다
   function toGoods(item, [name, english, rarity, text, gold] = [item.name, item.english, item.rarity, item.text]) {
     const base = catalog.find(BASE_ITEMS[item.english]), isGear = item.kind === '무기' || item.kind === '갑옷', isAmmo = /^Ammunition/.test(item.english), isUsedUp = item.kind === '물약' || CONSUMABLES.has(item.english), value = gold ?? (RARITY_GOLD[rarity] ?? 0) / (isUsedUp ? 2 : 1);
-    return catalog.entry('magic', KIND_GROUPS[item.kind], name, english, value * GOLD + (base?.price ?? 0), WEIGHTS[item.english] ?? base?.weight ?? (/Healing$/.test(english) ? 0.5 : 0), { priceless: !value, facts: [['등급', rarity], ['조율', item.attunement.replace(/^조율 /, '') || '필요 없음']], text: text + (isGear && !base && !isAmmo ? ' 값은 마법 값만 적은 것이라, 바탕이 되는 무기나 갑옷의 값과 무게는 따로 더함.' : '') });
+    return catalog.entry('magic', KIND_GROUPS[item.kind], name, english, value * GOLD + (base?.price ?? 0), WEIGHTS[item.english] ?? base?.weight ?? (/Healing$/.test(english) ? 0.5 : 0), { detailKey: item.english, priceless: !value, facts: [['등급', rarity], ['조율', item.attunement.replace(/^조율 /, '') || '필요 없음']], text: text + (isGear && !base && !isAmmo ? ' 값은 마법 값만 적은 것이라, 바탕이 되는 무기나 갑옷의 값과 무게는 따로 더함.' : '') });
   }
 
   // [이름, 영문, 종류, 값(금화), 건강 내성 DC, 효과]
