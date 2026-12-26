@@ -46,7 +46,7 @@ TRPG.dialogs = (() => {
   // 로그인 창을 연다
   function login() {
     const loginId = make('input', { required: true, autocomplete: 'username', autocapitalize: 'none', spellcheck: false }), password = make('input', { type: 'password', required: true, autocomplete: 'current-password' }), note = make('p', { className: 'error', role: 'alert' }), submit = make('button', { textContent: '로그인' });
-    const form = make('form', {}, make('h2', { textContent: '로그인' }), make('p', { textContent: '열람만 한다면 로그인하지 않아도 됩니다.' }), field('아이디', loginId), field('비밀번호', password), note, make('div', { className: 'actions' }, make('button', { type: 'button', className: 'plain', id: 'openJoin', textContent: '초대 코드로 가입', onclick: () => join() }), closeButton(), submit));
+    const form = make('form', {}, make('h2', { textContent: '로그인' }), make('p', { textContent: '참가자만 볼 수 있습니다. 처음이라면 키퍼에게 받은 초대 코드로 가입해 주세요.' }), field('아이디', loginId), field('비밀번호', password), note, make('div', { className: 'actions' }, make('button', { type: 'button', className: 'plain', id: 'openJoin', textContent: '초대 코드로 가입', onclick: () => join() }), closeButton(), submit));
     form.onsubmit = async event => {
       event.preventDefault(); submit.disabled = true; note.textContent = '';
       try { await api.signIn(loginId.value.trim(), password.value); dialog.close(); } catch (error) { note.textContent = explain(error); password.value = ''; password.focus(); }
@@ -100,9 +100,9 @@ TRPG.dialogs = (() => {
 
   // 키퍼용 설정과 참가자 역할 창을 연다
   function admin() {
-    const { settings, profiles, userId } = store.state, name = make('input', { value: settings.campaign_name, maxLength: 60, required: true }), open_ = make('input', { type: 'checkbox', checked: settings.public_view });
-    const form = make('form', { onsubmit: async event => { event.preventDefault(); try { await api.saveSettings({ campaign_name: name.value.trim(), public_view: open_.checked }); toast('설정을 저장했습니다'); } catch (error) { report('Admin', error); } } },
-      field('캠페인 이름', name), make('label', { className: 'tick' }, open_, make('span', { textContent: '로그인하지 않은 사람도 링크로 열람 허용' })), make('button', { textContent: '설정 저장' }));
+    const { settings, profiles, userId } = store.state, name = make('input', { value: settings.campaign_name, maxLength: 60, required: true });
+    const form = make('form', { onsubmit: async event => { event.preventDefault(); try { await api.saveSettings({ campaign_name: name.value.trim() }); toast('설정을 저장했습니다'); } catch (error) { report('Admin', error); } } },
+      field('캠페인 이름', name), make('button', { textContent: '설정 저장' }));
     const members = [...profiles.values()].map(profile => {
       const title = make('input', { value: profile.display_name, maxLength: 30, ariaLabel: '참가자 이름' }), role = make('select', { ariaLabel: profile.display_name + ' 역할', disabled: profile.id === userId || profile.role === 'owner' });
       fillSelect(role, profile.role === 'owner' ? [OWNER_ROLE] : ROLES, profile.role);
@@ -119,7 +119,7 @@ TRPG.dialogs = (() => {
     const inviteForm = make('form', { onsubmit: async event => { event.preventDefault(); try { showCode(who.value.trim(), await api.createInvite(who.value.trim(), as.value, as.value === 'player' && character.value || null)); } catch (error) { report('Admin', error); } } },
       field('참가자 이름', who), field('역할', as), field('담당 캐릭터', character), make('button', { textContent: '초대 만들기' }));
     open(make('h2', { textContent: '관리' }), make('h3', { textContent: '참가자 추가' }), make('p', { className: 'cap', textContent: '초대를 받은 사람이 아이디와 비밀번호를 직접 정합니다. 이메일 인증은 없습니다.' }), inviteForm, waiting,
-      make('h3', { textContent: '참가자' }), ...members, make('h3', { textContent: '캠페인 설정' }), form, make('div', { className: 'actions' }, closeButton()));
+      make('h3', { textContent: '참가자' }), ...members, ...TRPG.shareLinks.panel(admin), make('h3', { textContent: '캠페인 설정' }), form, make('div', { className: 'actions' }, closeButton()));
     paintInvites(waiting);
   }
   // 아직 쓰지 않은 초대 목록을 보여 준다
@@ -164,6 +164,7 @@ TRPG.dialogs = (() => {
       ['이야기', canPlay ? '말하는 사람과 종류를 고르고 Enter로 보냅니다. 줄바꿈은 Shift+Enter입니다. 입력창 옆의 "사진"을 누르거나, 사진을 붙여넣거나 끌어다 놓으면 한 번에 4장까지 올릴 수 있습니다. 올린 사진은 그 이야기를 볼 수 있는 사람에게만 보입니다. /r 2d6+3 피해 처럼 입력해도 주사위를 굴립니다.' : '왼쪽에서 이야기를 고르면 진행 중인 내용을 읽을 수 있습니다.'],
       role === 'player' && ['개인 진행', '왼쪽 "개인 진행"의 내 캐릭터를 누르면 키퍼와 둘이서만 진행하는 이야기가 열립니다.'],
       ['등장인물', '화면 맨 위의 "인물"이나 채팅의 사진을 누르면 지금까지 만난 인물의 소개를 볼 수 있습니다.'],
+      role === 'admin' && ['공유 링크', '로그인하지 않은 사람에게는 아무것도 보이지 않습니다. 대화만 보여 주고 싶으면 "관리 > 대화 공유 링크"에서 이야기를 골라 링크를 만듭니다. 언제든 끊을 수 있습니다.'],
       role === 'admin' && ['글 지우기', '글에 마우스를 올려 "삭제"를 누르거나, 채팅 위의 "글 지우기"로 여러 개를 골라 지웁니다. 채널 전체를 비울 수도 있습니다. 글은 키퍼만 지울 수 있습니다.'],
       ['룰', '화면 맨 위의 "룰"에서 게임 진행, 캐릭터 클래스, 재주, 주문, 마법 물품을 목차로 읽거나 한국어와 영어로 찾습니다. "채팅에 올리기"를 누르면 지금 채널에 설명이 올라갑니다.' + (role === 'admin' ? ' 몬스터 능력치표는 키퍼에게만 보입니다.' : '')],
       !store.state.userId && ['참여', '플레이어라면 키퍼에게 받은 초대 링크로 가입하고, 다음부터는 아이디로 로그인해 주세요.'],

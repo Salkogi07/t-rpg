@@ -5,7 +5,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT_FOLDER = join(dirname(fileURLToPath(import.meta.url)), '..'), ASSET_FOLDERS = ['css', 'js'], PAGES = ['index.html', 'rules.html'];
+const ROOT_FOLDER = join(dirname(fileURLToPath(import.meta.url)), '..'), ASSET_FOLDERS = ['css', 'js'], PAGES = ['index.html', 'share.html'];
 
 // 폴더 안의 css, js 파일 경로를 모두 찾아 이름 순서로 돌려준다
 function listAssets(folder) {

@@ -45,12 +45,16 @@ TRPG.store = (() => {
   function sceneName(id) { const scene = state.scenes.get(id), parent = state.scenes.get(scene?.parent_id); return scene && (parent ? `${parent.name} / ${scene.name}` : scene.name); }
   const channelName = id => sceneName(id) ?? (id ? characterName(id) + '의 개인 이야기' : '전체 이야기');
 
+  const avatarUrls = TRPG.signedUrls((path, seconds) => TRPG.api.avatarUrl(path, seconds));
   // 캐릭터 사진 또는 이름 첫 글자를 보여 주는 동그란 표시를 만든다
   function avatar(characterId, fallback = '?') {
     const path = state.characters.get(characterId)?.avatar_path;
     const box = TRPG.util.make('span', { className: 'avatar' });
-    if (path) box.append(TRPG.util.make('img', { src: TRPG.api.avatarUrl(path), alt: '', loading: 'lazy' }));
-    else box.textContent = [...(characterId ? characterName(characterId) : fallback)][0] || '?';
+    const showLetter = () => { box.textContent = [...(characterId ? characterName(characterId) : fallback)][0] || '?'; };
+    if (!path) { showLetter(); return box; }
+    // 비공개 사진이라 임시 주소를 받아서 보여 준다. 받지 못하면 이름 첫 글자를 보여 준다
+    const image = TRPG.util.make('img', { alt: '', onerror: () => { avatarUrls.forget(path); showLetter(); } }), known = avatarUrls.known(path); box.append(image);
+    if (known) image.src = known; else avatarUrls.get(path).then(url => { image.src = url; }, showLetter);
     return box;
   }
 

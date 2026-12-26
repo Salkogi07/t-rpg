@@ -36,6 +36,8 @@ TRPG.api = (() => {
 
   // 화면에 필요한 기본 데이터를 한 번에 읽는다
   async function loadAll() {
+    // 로그인하지 않으면 서버가 아무것도 주지 않으므로 묻지 않는다
+    if (!TRPG.store.state.userId) return { settings: null, profiles: [], characters: [], rolls: [], encounter: null, scenes: [], shops: { shops: [], items: [] }, maps: [], requests: [], npcStats: [] };
     const [settings, profiles, characters, rolls, encounter, scenes, shops, maps, requests, npcStats] = await Promise.all([
       unwrap(from('settings').select('*').maybeSingle()),
       unwrap(from('profiles').select('*').order('created_at')),
@@ -48,10 +50,9 @@ TRPG.api = (() => {
   }
   const loadScenes = () => unwrap(from('scenes').select('*').order('created_at'));
   const loadMaps = () => unwrap(from('maps').select('*').order('created_at'));
-  // 로그인하지 않은 사람은 참가 요청을 읽을 수 없으므로 묻지 않는다
-  const loadRequests = async () => TRPG.store.state.userId ? unwrap(from('combat_requests').select('*').order('created_at')) : [];
+  const loadRequests = () => unwrap(from('combat_requests').select('*').order('created_at'));
   // 등장인물의 HP와 능력치를 읽는다. 키퍼가 아니면 서버가 빈 목록을 준다
-  const loadNpcStats = async () => TRPG.store.state.userId ? unwrap(from('npc_stats').select('*')) : [];
+  const loadNpcStats = () => unwrap(from('npc_stats').select('*'));
   // 볼 수 있는 상점과 물품을 함께 읽는다. 닫힌 상점과 숨긴 물품은 서버가 보내지 않는다
   async function loadShops() { const [shops, items] = await Promise.all([unwrap(from('shops').select('*').order('created_at')), unwrap(from('shop_items').select('*').order('created_at'))]); return { shops, items }; }
 
@@ -143,7 +144,10 @@ TRPG.api = (() => {
 
   return {
     configProblem, connect, loadAll, loadHistory, subscribe, saveAvatar, join,
-    avatarUrl: path => client.storage.from(AVATAR_BUCKET).getPublicUrl(path).data.publicUrl,
+    avatarUrl: async (path, seconds) => (await unwrap(client.storage.from(AVATAR_BUCKET).createSignedUrl(path, seconds))).signedUrl,
+    createShareLink: (scene, showOoc, days) => unwrap(client.rpc('create_share_link', { p_scene: scene, p_show_ooc: showOoc, p_days: days })),
+    loadShareLinks: () => unwrap(from('share_links').select('id, scene_id, show_ooc, created_at, expires_at').order('created_at')),
+    deleteShareLink: id => unwrap(from('share_links').delete().eq('id', id).select('id').single()),
     onAuth: handler => client.auth.onAuthStateChange((event, session) => setTimeout(() => handler(event, session?.user ?? null))),
     signIn: (loginId, password) => unwrap(client.auth.signInWithPassword({ email: loginId.includes('@') ? loginId : `${loginId.toLowerCase()}@${LOGIN_DOMAIN}`, password: PASSWORD_PREFIX + password })),
     createInvite: (name, role, character) => unwrap(client.rpc('create_invite', { p_name: name, p_role: role, p_character: character })),

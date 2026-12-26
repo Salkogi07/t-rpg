@@ -18,14 +18,14 @@ TRPG.app = (() => {
   // 화면 전체를 현재 상태에 맞춘다
   function paint() {
     if (!ready) return;
-    const { settings, characters } = state, readable = settings?.public_view || store.isReader();
+    const { settings, characters } = state, readable = store.isReader();
     if (!characters.has(state.characterId)) state.characterId = (store.heroes().find(({ id }) => store.canEdit(id)) ?? store.heroes()[0])?.id ?? null;
     if (paintedRole !== store.role()) applyRole();
     if (state.channelId && !state.scenes.has(state.channelId) && !(characters.has(state.channelId) && store.canSeeStory(state.channelId))) { state.channelId = null; TRPG.chat.load(); }
     byId('campaignName').textContent = settings?.campaign_name || '파티 캐릭터 시트'; document.title = byId('campaignName').textContent;
     byId('openAdmin').hidden = !store.isAdmin(); byId('openAccount').textContent = state.userId ? store.memberName(state.userId) : '로그인';
     byId('chatView').hidden = !readable || !!state.storeId; byId('storeView').hidden = !readable || !state.storeId; document.body.classList.toggle('inStore', readable && !!state.storeId); byId('notice').hidden = readable; byId('sidebar').hidden = !readable;
-    if (!readable) showNotice('승인된 사람만 볼 수 있습니다', state.userId ? '키퍼가 역할을 정해 주면 내용이 보입니다.' : '참가자라면 로그인해 주세요.', !state.userId && ['로그인', TRPG.dialogs.login]);
+    if (!readable) showNotice('승인된 사람만 볼 수 있습니다', state.userId ? '키퍼가 역할을 정해 주면 내용이 보입니다.' : '이 모험은 참가자만 볼 수 있습니다. 로그인해 주세요.', !state.userId && ['로그인', TRPG.dialogs.login]);
     if (state.dock === 'keeper' && !store.isAdmin()) state.dock = null;
     paintDock(readable); paintSidebar(); TRPG.diceTray.paint(); TRPG.keeper.paintBanner(); TRPG.chat.paint(); TRPG.storefront.paint();
   }
@@ -208,7 +208,7 @@ TRPG.app = (() => {
       else if (eventType === 'INSERT') TRPG.diceTray.receive(row);
     },
   };
-  // 공개 열람이 바뀌면 볼 수 있는 내용이 달라지므로 다시 읽는다
+  // 역할이 바뀌면 볼 수 있는 내용이 달라지므로 다시 읽는다
   function reloadIfHidden() { if (!store.isReader()) reload(); }
 
   // 서버의 최신 내용을 다시 읽는다
@@ -222,7 +222,7 @@ TRPG.app = (() => {
       const missed = data.rolls.filter(roll => !known.has(roll.id) && !firstLoad && Date.now() - Date.parse(roll.created_at) < FRESH_ROLL_MS);
       const old = data.rolls.filter(roll => !missed.includes(roll));
       TRPG.diceTray.markSeen(old); state.rolls = old; ready = true; missed.reverse().forEach(TRPG.diceTray.receive);
-      paint(); TRPG.chat.load(); if (state.dock === 'keeper') TRPG.keeper.load(); TRPG.npcs.load();
+      paint(); if (!state.userId) { showStatus(''); return; } TRPG.chat.load(); if (state.dock === 'keeper') TRPG.keeper.load(); TRPG.npcs.load();
       if (!TRPG.sheet.hasUnsaved()) showStatus('연결됨');
     } catch (error) {
       if (number !== session) return;
@@ -236,6 +236,7 @@ TRPG.app = (() => {
   function startSession(userId) {
     session += 1; const number = session;
     stopLive?.(); state.userId = userId; ready = false; state.rolls = []; TRPG.chat.reset(); TRPG.chatImages.reset(); TRPG.keeper.reset(); TRPG.combatLog.reset(); TRPG.npcs.reset(); TRPG.shop.reset(); TRPG.storefront.reset(); TRPG.maps.reset(); reload();
+    stopLive = null; if (!userId) return;
     stopLive = api.subscribe((table, payload) => { if (number === session && ready) LIVE_HANDLERS[table]?.(payload); }, status => {
       if (number !== session) return;
       if (status === 'SUBSCRIBED') reload();
