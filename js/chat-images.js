@@ -2,7 +2,7 @@
 // 채팅 사진: 보낼 사진을 고르고, 올리고, 글 안에 보여 준다
 TRPG.chatImages = (() => {
   const { byId, make, report, toast } = TRPG.util, { api } = TRPG;
-  const MAX_IMAGES = 4, URL_SECONDS = 3600, REFRESH_MARGIN_MS = 5 * 60 * 1000, ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+  const MAX_IMAGES = 4, SINGLE_WIDTH = 420, SINGLE_HEIGHT = 320, URL_SECONDS = 3600, REFRESH_MARGIN_MS = 5 * 60 * 1000, ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
   const waiting = [], urls = new Map(), requests = new Map();
   const button = (text, onclick, className = 'plain') => make('button', { type: 'button', textContent: text, onclick, className });
 
@@ -56,7 +56,8 @@ TRPG.chatImages = (() => {
   function gallery(paths) {
     if (!paths?.length) return null;
     return make('div', { className: 'chatImages' + (paths.length > 1 ? ' many' : '') }, ...paths.map((path, index) => {
-      const image = make('img', { alt: `올린 사진 ${index + 1}`, decoding: 'async', ...sizeOf(path) }), open = make('button', { type: 'button', className: 'chatImage', title: '크게 보기', onclick: event => { event.preventDefault(); view(paths, index); } }, image);
+      const image = make('img', { alt: `올린 사진 ${index + 1}`, decoding: 'async', ...sizeOf(path) }), { width, height } = sizeOf(path), scale = Math.min(1, SINGLE_WIDTH / width, SINGLE_HEIGHT / height), open = make('button', { type: 'button', className: 'chatImage', title: '크게 보기', onclick: event => { event.preventDefault(); view(paths, index); } }, image);
+      if (paths.length === 1) { open.style.width = Math.max(40, Math.round(width * scale)) + 'px'; open.style.aspectRatio = `${width} / ${height}`; }
       const fail = () => { urls.delete(path); open.replaceChildren('사진을 불러오지 못했습니다'); open.classList.add('missing'); };
       image.onerror = fail; const known = urls.get(path);
       if (known && known.until > Date.now()) image.src = known.url; else urlOf(path).then(url => { image.src = url; }, fail);

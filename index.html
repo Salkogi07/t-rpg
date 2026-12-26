@@ -2,14 +2,14 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="app-version" content="c38567fd5f">
+<meta name="app-version" content="9c9b91e6c5">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: https://*.supabase.co; connect-src https://*.supabase.co wss://*.supabase.co; form-action 'self'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>파티 캐릭터 시트</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@600;800&family=IBM+Plex+Sans+KR:wght@400;600&display=swap">
-<link rel="stylesheet" href="css/style.css?v=c38567fd5f">
-<link rel="stylesheet" href="css/sheet.css?v=c38567fd5f">
+<link rel="stylesheet" href="css/style.css?v=9c9b91e6c5">
+<link rel="stylesheet" href="css/sheet.css?v=9c9b91e6c5">
 </head>
 <body>
 <header class="top">
@@ -24,7 +24,8 @@
   <main>
     <section id="notice"><h2 id="noticeTitle">불러오는 중</h2><p id="noticeText"></p><div id="noticeAction"></div></section>
     <section id="chatView" hidden>
-      <div class="chatHead"><h2 id="channelTitle"></h2><span id="channelNote"></span><div class="chatActions"><button type="button" id="channelSetting" class="plain" hidden></button><select id="timelineFilter" aria-label="보이는 글 고르기"><option value="all">모두 보기</option><option value="story">이야기만</option><option value="table">잡담·주사위·전투만</option></select><button type="button" id="tidyChat" class="plain" hidden>글 지우기</button></div></div>
+      <div class="chatHead"><h2 id="channelTitle"></h2><span id="channelNote"></span><div class="chatActions"><button type="button" id="channelSetting" class="plain" hidden></button><button type="button" id="tidyChat" class="plain" hidden>글 지우기</button></div></div>
+      <div id="chatViews" role="group" aria-label="보이는 글 고르기"></div>
       <div id="tidyBar" hidden><b id="tidyCount"></b><button type="button" id="tidyDelete" class="danger">선택 삭제</button><button type="button" id="tidyClear" class="plain danger">채널 전체 비우기</button><button type="button" id="tidyDone" class="plain">끝내기</button></div>
       <div id="timeline" tabindex="0" aria-label="대화 내용"></div>
       <form id="composer">
@@ -46,11 +47,12 @@
         <div class="portrait"><div id="portraitImage"></div><div class="editOnly"><button type="button" id="pickPortrait" class="plain">사진 변경</button><button type="button" id="dropPortrait" class="plain">삭제</button><input type="file" id="portraitFile" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="프로필 사진 파일" hidden></div></div>
         <div class="toolRows"><div class="bar"><select id="sheetPick" aria-label="볼 시트 고르기"></select><p id="sheetMode"></p><div class="actions" id="sheetActions"></div></div>
           <div class="bar"><div class="hpTools editOnly"><button type="button" id="hpDamage">피해</button><input id="hpAmount" inputmode="numeric" maxlength="3" value="1" autocomplete="off" aria-label="HP 변경량"><button type="button" id="hpHeal">회복</button></div>
-            <button type="button" id="openItems">장비 관리</button><button type="button" id="importPdf" class="plain editOnly">PDF 불러오기</button><input type="file" id="pdfFile" accept="application/pdf" aria-label="작성한 시트 PDF" hidden>
+            <button type="button" id="openFeatures" class="plain">특성</button><button type="button" id="openItems" class="plain">장비 관리</button><button type="button" id="addSpell" class="editOnly">주문 추가</button><button type="button" id="levelUp" class="plain editOnly">레벨 올리기</button><button type="button" id="importPdf" class="plain editOnly">PDF 불러오기</button><input type="file" id="pdfFile" accept="application/pdf" aria-label="작성한 시트 PDF" hidden>
             <div class="view"><button type="button" class="plain" data-page="1">1쪽</button><button type="button" class="plain" data-page="2">2쪽</button><button type="button" id="zoomOut" class="plain" aria-label="축소">−</button><span id="zoomValue"></span><button type="button" id="zoomIn" class="plain" aria-label="확대">+</button></div></div></div>
       </div>
       <div class="desk" id="sheetDesk"><div id="sheet"></div></div>
       <section id="inventory" hidden></section>
+      <section id="features" hidden></section>
     </section>
     <section id="keeperView" hidden></section>
     <section id="rulesView" hidden></section>
@@ -65,31 +67,37 @@
 <div id="toast" role="alert" hidden></div>
 <dialog id="dialog"></dialog>
 <script src="vendor/supabase.js"></script>
-<script src="js/config.js?v=c38567fd5f"></script>
-<script src="js/util.js?v=c38567fd5f"></script>
-<script src="js/api.js?v=c38567fd5f"></script>
-<script src="js/store.js?v=c38567fd5f"></script>
-<script src="js/dice-stage.js?v=c38567fd5f"></script>
-<script src="js/dice-tray.js?v=c38567fd5f"></script>
-<script src="js/rules.js?v=c38567fd5f"></script>
-<script src="js/rulebook.js?v=c38567fd5f"></script>
-<script src="js/monsters.js?v=c38567fd5f"></script>
-<script src="js/data/items.js?v=c38567fd5f"></script>
-<script src="js/sheet-layout.js?v=c38567fd5f"></script>
-<script src="js/sheet.js?v=c38567fd5f"></script>
-<script src="js/inventory.js?v=c38567fd5f"></script>
-<script src="js/shop.js?v=c38567fd5f"></script>
-<script src="js/storefront.js?v=c38567fd5f"></script>
-<script src="js/maps.js?v=c38567fd5f"></script>
-<script src="js/chat-images.js?v=c38567fd5f"></script>
-<script src="js/chat.js?v=c38567fd5f"></script>
-<script src="js/combat-log.js?v=c38567fd5f"></script>
-<script src="js/stat-block.js?v=c38567fd5f"></script>
-<script src="js/ambush.js?v=c38567fd5f"></script>
-<script src="js/keeper.js?v=c38567fd5f"></script>
-<script src="js/scenes.js?v=c38567fd5f"></script>
-<script src="js/npcs.js?v=c38567fd5f"></script>
-<script src="js/dialogs.js?v=c38567fd5f"></script>
-<script src="js/app.js?v=c38567fd5f"></script>
+<script src="js/config.js?v=9c9b91e6c5"></script>
+<script src="js/util.js?v=9c9b91e6c5"></script>
+<script src="js/api.js?v=9c9b91e6c5"></script>
+<script src="js/store.js?v=9c9b91e6c5"></script>
+<script src="js/dice-stage.js?v=9c9b91e6c5"></script>
+<script src="js/dice-tray.js?v=9c9b91e6c5"></script>
+<script src="js/rules.js?v=9c9b91e6c5"></script>
+<script src="js/rule-text.js?v=9c9b91e6c5"></script>
+<script src="js/rulebook.js?v=9c9b91e6c5"></script>
+<script src="js/monsters.js?v=9c9b91e6c5"></script>
+<script src="js/data/items.js?v=9c9b91e6c5"></script>
+<script src="js/sheet-layout.js?v=9c9b91e6c5"></script>
+<script src="js/class-features.js?v=9c9b91e6c5"></script>
+<script src="js/spell-picker.js?v=9c9b91e6c5"></script>
+<script src="js/level-up.js?v=9c9b91e6c5"></script>
+<script src="js/features.js?v=9c9b91e6c5"></script>
+<script src="js/sheet.js?v=9c9b91e6c5"></script>
+<script src="js/inventory.js?v=9c9b91e6c5"></script>
+<script src="js/shop.js?v=9c9b91e6c5"></script>
+<script src="js/storefront.js?v=9c9b91e6c5"></script>
+<script src="js/maps.js?v=9c9b91e6c5"></script>
+<script src="js/chat-images.js?v=9c9b91e6c5"></script>
+<script src="js/trade-notice.js?v=9c9b91e6c5"></script>
+<script src="js/chat.js?v=9c9b91e6c5"></script>
+<script src="js/combat-log.js?v=9c9b91e6c5"></script>
+<script src="js/stat-block.js?v=9c9b91e6c5"></script>
+<script src="js/ambush.js?v=9c9b91e6c5"></script>
+<script src="js/keeper.js?v=9c9b91e6c5"></script>
+<script src="js/scenes.js?v=9c9b91e6c5"></script>
+<script src="js/npcs.js?v=9c9b91e6c5"></script>
+<script src="js/dialogs.js?v=9c9b91e6c5"></script>
+<script src="js/app.js?v=9c9b91e6c5"></script>
 </body>
 </html>

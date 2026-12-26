@@ -6,7 +6,7 @@ TRPG.inventory = (() => {
   let opened = false;
 
   // 시트와 장비 화면을 바꿔 보여 준다
-  function toggle(open = !opened) { opened = open; byId('sheetDesk').hidden = opened; byId('inventory').hidden = !opened; paint(); }
+  function toggle(open = !opened) { if (open && TRPG.features.isOpen()) TRPG.features.toggle(false); opened = open; byId('sheetDesk').hidden = opened || TRPG.features.isOpen(); byId('inventory').hidden = !opened; paint(); }
   // 서버가 돌려준 캐릭터를 화면에 반영한다
   function accept(character) { const known = store.state.characters.get(character.id); store.state.characters.set(character.id, { ...known, ...character }); TRPG.app.paint(); }
   // 가진 돈을 읽기 쉽게 적는다
@@ -18,7 +18,7 @@ TRPG.inventory = (() => {
   function paint() {
     const character = store.state.characters.get(store.state.characterId); if (!character) return;
     const { id, data } = character, load = rules.carry(data), items = rules.itemsOf(data), editable = store.canEdit(id), button = byId('openItems');
-    button.textContent = opened ? '시트로 돌아가기' : `장비 관리 · ${pounds(Number(load.total.toFixed(1)))}${load.over ? ' (초과)' : ''}`; button.classList.toggle('danger', load.over && !opened);
+    button.textContent = opened ? '시트로 돌아가기' : `장비 관리 · ${pounds(Number(load.total.toFixed(1)))}${load.over ? ' (초과)' : ''}`; button.classList.toggle('plain', !opened); button.classList.toggle('danger', load.over && !opened);
     if (!opened || byId('inventory').contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;
     const cell = (label, value, className = '') => make('span', { className, dataset: { label }, textContent: value });
     const row = item => make('article', { className: 'itemRow' + (item.equipped ? ' worn' : '') }, make('div', { className: 'itemName' }, item.catalogId ? make('button', { type: 'button', className: 'itemLink', textContent: item.name, title: '물품 정보 보기', onclick: () => TRPG.shop.peek(item.catalogId, character) }) : make('b', { textContent: item.name }), item.note && make('small', { textContent: item.note })), cell('수량', `${item.quantity}개`), cell('무게', pounds(item.weight * item.quantity)), cell('값', item.price ? money(item.price) : '-'),

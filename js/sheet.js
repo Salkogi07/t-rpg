@@ -111,7 +111,10 @@ TRPG.sheet = (() => {
     byId('sheet').addEventListener('focusout', () => setTimeout(paint));
     // 무기 이름 옆의 정보 버튼. 도감에 있는 무기일 때만 보인다
     for (let row = 0; row < WEAPON_ROWS; row++) { const [page, x, y, width, height] = layout.fields[`weapon${row}name`]; button([page, x + width - 16, y + 3, 16, height - 6], { className: 'on chip', textContent: '정보', title: `무기 ${row + 1} 정보 보기`, dataset: { lookup: row } }); }
-    byId('sheet').addEventListener('click', event => { const lookup = event.target.closest('[data-lookup]'); if (lookup) TRPG.shop.peek(weaponItem(lookup.dataset.lookup)?.id, store.state.characters.get(shownId)); });
+    byId('sheet').addEventListener('click', event => { const lookup = event.target.closest('[data-lookup]'); if (!lookup) return; const goods = weaponItem(lookup.dataset.lookup); if (goods) TRPG.shop.peek(goods.id, store.state.characters.get(shownId)); else TRPG.spellPicker.peek(TRPG.spellPicker.find(byId(`f-weapon${lookup.dataset.lookup}name`).value)); });
+    // 주문 이름 옆의 설명 버튼. 룰에 있는 주문일 때만 보인다
+    for (let row = 0; row < layout.spellRows; row++) { const [page, x, y, width, height] = layout.spellFields.name; button([page, x + width - 17, y + row * layout.spellRowHeight + (height - 10) / 2, 17, 10], { className: 'on chip', textContent: '설명', title: `주문 ${row + 1} 설명 보기`, hidden: true, dataset: { spell: row } }); }
+    byId('sheet').addEventListener('click', event => { const target = event.target.closest('[data-spell]'); if (target) TRPG.spellPicker.peek(TRPG.spellPicker.find(byId(`f-spell${target.dataset.spell}name`).value)); });
     byId('sheet').addEventListener('click', event => { const target = event.target.closest('[data-roll],[data-weapon]'); if (target) target.dataset.weapon ? rollWeapon(target) : rollFor(target); });
     byId('pickPortrait').onclick = () => byId('portraitFile').click();
     byId('portraitFile').onchange = event => { const [file] = event.target.files; event.target.value = ''; if (file) changePortrait(file); };
@@ -161,7 +164,8 @@ TRPG.sheet = (() => {
   function calculate() {
     const data = Object.fromEntries(controls.map(control => [control.id.slice(2), control.type === 'checkbox' ? control.checked : control.value])), { auto } = TRPG.rules.derive(data);
     for (const [key, value] of Object.entries(auto)) byId('f-' + key).placeholder = value === null ? '' : ['passive', 'spellDc'].includes(key) ? value : signed(value);
-    document.querySelectorAll('[data-lookup]').forEach(button => { button.hidden = !weaponItem(button.dataset.lookup); });
+    document.querySelectorAll('[data-lookup]').forEach(button => { button.hidden = !weaponItem(button.dataset.lookup) && !TRPG.spellPicker.find(byId(`f-weapon${button.dataset.lookup}name`).value); });
+    document.querySelectorAll('[data-spell]').forEach(button => { button.hidden = !TRPG.spellPicker.find(byId(`f-spell${button.dataset.spell}name`).value); });
     document.querySelectorAll('[data-weapon]').forEach(button => { button.hidden = !store.canEdit(shownId) || !weaponRoll(button.dataset.weapon, button.dataset.part); });
   }
   // 누른 항목의 보너스로 d20을 굴린다
@@ -215,7 +219,7 @@ TRPG.sheet = (() => {
     byId('dropPortrait').hidden = !character.avatar_path;
     byId('sheetMode').textContent = store.isAdmin() ? character.is_hidden ? '키퍼 · 플레이어에게 숨긴 캐릭터' : '키퍼 · 수정 가능' : editable ? '내 캐릭터 · 수정 가능' : `열람 전용 · 담당 ${character.owner_id ? store.memberName(character.owner_id) : '키퍼'}`;
     const ill = TRPG.keeper.conditionText(values); if (ill) byId('sheetMode').textContent += ' · ' + ill;
-    calculate(); paintActions(character); TRPG.inventory.paint();
+    calculate(); paintActions(character); TRPG.inventory.paint(); TRPG.features.paint();
   }
   // 키퍼용 담당자 선택과 삭제 버튼을 갱신한다
   function paintActions(character) {
@@ -261,6 +265,8 @@ TRPG.sheet = (() => {
     for (let attempt = 0; attempt < FLUSH_TRIES && (pending[id] || inFlight[id]); attempt++) { if (pending[id] && !inFlight[id]) await saveNow(id); else await new Promise(resolve => setTimeout(resolve, FLUSH_WAIT_MS)); }
     if (pending[id] || inFlight[id]) throw new Error('network: unsaved sheet');
   }
+  // 다른 화면(특성, 주문, 레벨 올리기)이 바꾼 값을 시트에 넣고 바로 저장한다
+  async function apply(id, patch) { if (!store.canEdit(id)) return; pending[id] = { ...pending[id], ...patch }; paint(); try { await flush(id); } catch { return; /* 저장 실패는 위쪽 상태 문구에 다시 시도 버튼과 함께 나온다 */ } paint(); }
   const saveAll = () => Object.keys(pending).forEach(saveNow);
   const hasUnsaved = () => Object.keys(pending).length + Object.keys(inFlight).length > 0;
 
@@ -278,5 +284,5 @@ TRPG.sheet = (() => {
     try { clearTimeout(timers[id]); delete pending[id]; await api.deleteCharacter(store.state.characters.get(id)); TRPG.app.removeCharacter(id); toast('캐릭터를 삭제했습니다'); } catch (error) { report('Sheet', error); }
   }
 
-  return { build, paint, flush, saveAll, hasUnsaved };
+  return { build, paint, flush, saveAll, hasUnsaved, apply, valuesOf };
 })();

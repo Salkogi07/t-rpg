@@ -77,16 +77,16 @@ TRPG.diceTray = (() => {
     byId('rollList').replaceChildren(...(visible.length ? visible.map(roll => make('article', {}, make('span', { textContent: whoRolled(roll) }), rollCard(roll))) : [make('p', { textContent: '아직 굴린 주사위가 없습니다.' })]));
   }
 
-  // 서버에 굴림을 요청한다. 결과는 서버가 정한다
+  // 서버에 굴림을 요청하고 결과를 돌려준다. 결과는 서버가 정한다
   async function roll({ sides, count = 1, modifier = 0, mode = 'normal', label = '', characterId = null, speakerName = '', secret = store.isAdmin() && byId('dice-secret').checked }) {
-    if (rolling) return;
+    if (rolling) return null; let result = null;
     rolling = true; byId('dice-roll').disabled = true;
     const { channelId } = store.state, place = store.placeOf(store.canPost(channelId) ? channelId : null);
     try {
-      receive(await api.rollDice({ p_sides: sides, p_count: count, p_modifier: modifier, p_mode: mode, p_label: label.slice(0, 60), p_character: characterId || null, p_channel: place.channel_id, p_scene: place.scene_id, p_color: color, p_secret: secret, ...(speakerName && !characterId && { p_speaker: speakerName.slice(0, 60) }) }));
+      result = await api.rollDice({ p_sides: sides, p_count: count, p_modifier: modifier, p_mode: mode, p_label: label.slice(0, 60), p_character: characterId || null, p_channel: place.channel_id, p_scene: place.scene_id, p_color: color, p_secret: secret, ...(speakerName && !characterId && { p_speaker: speakerName.slice(0, 60) }) }); receive(result);
       TRPG.app.closeTray();
     } catch (error) { report('Dice', error); }
-    rolling = false; byId('dice-roll').disabled = false;
+    rolling = false; byId('dice-roll').disabled = false; return result;
   }
   // 주사위 판의 입력값으로 굴린다
   function rollFromTray() {

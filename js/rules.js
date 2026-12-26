@@ -43,7 +43,7 @@ TRPG.rules = (() => {
   const clearDeath = () => Object.fromEntries([0, 1, 2].flatMap(index => [['deathOk' + index, false], ['deathBad' + index, false]]));
   // 긴 휴식으로 바뀌는 항목을 모은다
   function longRest(data) {
-    const patch = { hpTemp: '0', hdSpent: '0', concentration: false, ...clearDeath() }, tired = toNumber(data.exhaustion) ?? 0;
+    const patch = { hpTemp: '0', hdSpent: '0', concentration: false, featureUses: {}, ...clearDeath() }, tired = toNumber(data.exhaustion) ?? 0;
     if (toNumber(data.hpMax) !== null) patch.hp = String(toNumber(data.hpMax));
     if (tired > 0) patch.exhaustion = String(tired - 1);
     for (const key in data) if (/^slot\dused\d$/.test(key) && data[key] === true) patch[key] = false;

@@ -111,6 +111,8 @@ TRPG.api = (() => {
     for (const quality of [0.86, 0.7, 0.5]) { let blob = await encode('image/webp', quality); if (blob?.type !== 'image/webp') blob = await encode('image/jpeg', quality); if (blob && blob.size <= uploadLimit) return { blob, width, height, extension: blob.type === 'image/webp' ? 'webp' : 'jpg' }; }
     throw { code: '22023' };
   }
+  // 거래 안내를 올릴 곳. 지금 보고 있는 이야기다
+  function noticePlace() { const place = TRPG.store.placeOf(TRPG.store.state.channelId); return { p_channel: place.channel_id, p_scene: place.scene_id }; }
   // 채팅 사진을 내 폴더에 올리고 경로를 돌려준다
   async function addChatImage(file) {
     const { blob, width, height, extension } = await shrinkPhoto(file, CHAT_IMAGE), path = `${TRPG.store.state.userId}/${crypto.randomUUID()}_${width}x${height}.${extension}`;
@@ -173,8 +175,8 @@ TRPG.api = (() => {
     addShopItems: rows => unwrap(from('shop_items').insert(rows).select('id')),
     deleteShopItems: ids => unwrap(from('shop_items').delete().in('id', ids).select('id')),
     deleteShopItem: id => unwrap(from('shop_items').delete().eq('id', id).select('id').single()),
-    buyItem: (item, character, quantity) => unwrap(client.rpc('buy_item', { p_item: item, p_character: character, p_quantity: quantity })),
-    sellItem: (shop, character, item, quantity) => unwrap(client.rpc('sell_item', { p_shop: shop, p_character: character, p_item: item, p_quantity: quantity })),
+    buyItem: (item, character, quantity) => unwrap(client.rpc('buy_item_at', { p_item: item, p_character: character, p_quantity: quantity, ...noticePlace() })),
+    sellItem: (shop, character, item, quantity) => unwrap(client.rpc('sell_item_at', { p_shop: shop, p_character: character, p_item: item, p_quantity: quantity, ...noticePlace() })),
     saveItem: (target, item) => unwrap(client.rpc('save_item', { target, item })),
     removeItem: (target, itemId) => unwrap(client.rpc('remove_item', { target, item_id: itemId })),
     requestJoin: target => unwrap(client.rpc('request_combat_join', { target })),

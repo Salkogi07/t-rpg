@@ -76,14 +76,21 @@ TRPG.characterRules = (() => {
   const INVOCATIONS = [['고통스러운 폭발', '2레벨, 피해 소마법', '고른 소마법의 피해에 매력 수정치 추가. 반복 가능'], ['그림자의 갑옷', '-', '자신에게 마법 갑옷을 슬롯 없이'], ['상승의 걸음', '5레벨', '자신에게 공중 부양을 슬롯 없이'], ['악마의 시야', '2레벨', '마법 어둠까지 120피트를 정상으로 봄'], ['포식하는 칼날', '12레벨, 목마른 칼날', '계약 무기로 3번 공격'], ['섬뜩한 정신', '-', '집중 유지 내성에 유리'], ['섬뜩한 강타', '5레벨, 칼날의 계약', '차례마다 한 번 계약 슬롯으로 역장 1d8 + 슬롯 레벨마다 1d8, 거대형 이하 넘어뜨림'], ['섬뜩한 창', '2레벨, 피해 소마법', '소마법 사거리가 워록 레벨 x 30피트 늘어남. 반복 가능'], ['악마의 활력', '2레벨', '자신에게 거짓 생명을 슬롯 없이, 최대값으로'], ['두 마음의 시선', '5레벨', '접촉한 동의한 크리처의 감각을 공유하고 그 자리에서 주문 시전'], ['심연의 선물', '5레벨', '물속 호흡과 수영 속도. 수중 호흡을 긴 휴식마다 1회'], ['수호자들의 선물', '9레벨, 책의 계약', '책에 이름을 적은 사람이 HP 0이 될 때 1로 남음'], ['사슬 주인의 투자', '5레벨, 사슬의 계약', '사역마가 비행이나 수영 40피트, 추가 행동 공격, 내 주문 DC를 씀'], ['태초의 가르침', '2레벨', '오리진 재주 하나. 반복 가능'], ['생명을 마시는 자', '9레벨, 칼날의 계약', '차례마다 한 번 사령, 정신, 광휘 1d6 추가, 히트 다이스로 회복'], ['많은 얼굴의 가면', '2레벨', '자기 변장을 슬롯 없이'], ['무수한 형상의 대가', '5레벨', '자기 변형을 슬롯 없이'], ['안개 낀 환영', '2레벨', '무음 환영을 슬롯 없이'], ['그림자와 하나', '5레벨', '어둑하거나 어두운 곳에서 자신에게 투명화를 슬롯 없이'], ['이계의 도약', '2레벨', '자신에게 도약을 슬롯 없이'], ['칼날의 계약', '-', '추가 행동으로 계약 무기를 만들거나 마법 무기와 맺음. 매력으로 공격하고 사령, 정신, 광휘 피해로 바꿈'], ['사슬의 계약', '-', '사역마 찾기를 슬롯 없이, 특별한 모습(임프, 콰짓 등) 가능. 내 공격 1번 대신 사역마가 공격'], ['책의 계약', '-', '소마법 3개와 1레벨 의식 주문 2개가 든 그림자의 책'], ['밀쳐내는 폭발', '2레벨, 공격 소마법', '맞힌 대형 이하를 10피트 밀어냄. 반복 가능'], ['목마른 칼날', '5레벨, 칼날의 계약', '계약 무기로 2번 공격'], ['먼 영역의 환상', '9레벨', '비전의 눈을 슬롯 없이'], ['무덤의 속삭임', '7레벨', '사자와 대화를 슬롯 없이'], ['마녀의 시야', '15레벨', '진시야 30피트']];
   const SUBCLASS_FEATS = '3레벨에 서브클래스를 고름. 4, 8, 12, 16레벨에 능력치 향상이나 다른 재주(파이터는 6, 14레벨, 로그는 10레벨에도), 19레벨에 에픽 은혜 재주.';
 
+  const IMPROVEMENT_LEVELS = [4, 8, 12, 16], EXTRA_IMPROVEMENTS = { Fighter: [6, 14], Rogue: [10] }, SUBCLASS_LEVEL = 3, EPIC_LEVEL = 19;
+  // 레벨마다 새로 얻는 것의 이름을 모은다. 룰의 성장 표에 쓴다
+  const gainsOf = (features, subFeatures, improvements) => LEVELS.map(level => [...features.filter(([at]) => at === level).map(([, title]) => title), level === SUBCLASS_LEVEL ? '서브클래스' : subFeatures.some(([at]) => at === level) && '서브클래스 특성', improvements.includes(level) && '능력치 향상', level === EPIC_LEVEL && '에픽 은혜 재주'].filter(Boolean).join(', '));
+  // 시트의 레벨 올리기와 특성 목록이 쓰는 클래스 자료. 룰북과 같은 원본을 쓴다
+  TRPG.characterClasses = CLASSES.map(([name, english, , die, , , , , , features, subclass, subFeatures, growth]) => ({ name, english, improvements: [...IMPROVEMENT_LEVELS, ...(EXTRA_IMPROVEMENTS[english] ?? [])].sort((a, b) => a - b), gains: gainsOf(features, subFeatures, [...IMPROVEMENT_LEVELS, ...(EXTRA_IMPROVEMENTS[english] ?? [])]), die: Number(die.slice(1)), subclass, growth, slots: SLOTS[english] ?? null,
+    features: [...features.map(([level, title, text]) => ({ level, title, text, subclass: false })), ...subFeatures.map(([level, title, text]) => ({ level, title, text, subclass: true }))].sort((a, b) => a.level - b.level) }));
+  TRPG.levelXp = XP;
   const classes = CLASSES.map(([name, english, primary, die, saves, skills, weapons, armor, gear, features, subclass, subFeatures, growth]) => {
     const slots = SLOTS[english], columns = Object.keys(growth);
     return { id: 'class-' + english.toLowerCase(), group: 'classes', name, items: [
       ['기본 특징', { head: ['항목', name], rows: [['주요 능력', primary], ['히트 다이스', die], ['내성 숙련', saves], ['기술 숙련', skills], ['무기 숙련', weapons], ['갑옷 훈련', armor], ['시작 장비', gear]] }, english],
-      ...features.map(([level, title, text]) => [`${level}레벨: ${title}`, text, english]), ['서브클래스와 재주', SUBCLASS_FEATS, english],
-      ...subFeatures.map(([level, title, text]) => [`${subclass} ${level}레벨: ${title}`, text, english]),
+      ['레벨별 성장', { growth: english, rows: LEVELS.map(level => [level, ...columns.map(column => growth[column][level - 1]), ...(slots ? [slots[level - 1]] : [])]), head: ['레벨', ...columns, ...(slots ? ['주문 슬롯 (1레벨부터)'] : [])] }, english + ' 성장 표'],
+      ...features.map(([level, title, text]) => [`${level}레벨: ${title}`, text, english, { feature: { english, title, level, subclass: '' } }]), ['서브클래스와 재주', SUBCLASS_FEATS, english],
+      ...subFeatures.map(([level, title, text]) => [`${subclass} ${level}레벨: ${title}`, text, english, { feature: { english, title, level, subclass } }]),
       ...(english === 'Sorcerer' ? [['초월 마법 선택지', { head: ['이름', '점수', '효과'], rows: METAMAGIC }, 'metamagic']] : []), ...(english === 'Warlock' ? [['섬뜩한 영창 선택지', { head: ['이름', '조건', '효과'], rows: INVOCATIONS }, 'eldritch invocation']] : []),
-      ['레벨별 성장', { head: ['레벨', ...columns, ...(slots ? ['주문 슬롯 (1레벨부터)'] : [])], rows: LEVELS.map(level => [level, ...columns.map(column => growth[column][level - 1]), ...(slots ? [slots[level - 1]] : [])]) }, english + ' 성장 표'],
     ] };
   });
 

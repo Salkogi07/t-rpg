@@ -6,6 +6,10 @@ TRPG.chat = (() => {
   const NPC_BAR_SIZE = 6, PAGE_SIZE = 50, GROUP_GAP_MS = 5 * 60 * 1000;
   const KIND_NAMES = { say: '대사', action: '행동', narration: '지문', ooc: '잡담' };
   let entries = [], loadedChannel, hasMore = false, loadNumber = 0, editingId = null, lastSpeakerSetup = '', kindSpeaker = null, tidying = false;
+  // 종류별 보기. 새 종류는 [열쇠, 이름, 고르는 조건]을 한 줄 더하면 된다
+  const VIEWS = [['all', '전체', () => true], ['story', '이야기', entry => entry.type === 'message' && entry.row.kind !== 'ooc' && !isSystem(entry.row)], ['ooc', '잡담', entry => entry.type === 'message' && entry.row.kind === 'ooc'], ['roll', '주사위', entry => entry.type === 'roll'], ['system', '전투·상점', entry => entry.type === 'message' && isSystem(entry.row)]];
+  const isSystem = row => isCombatLog(row) || TRPG.tradeNotice.isTrade(row), VIEW_FILL = 20, VIEW_PAGES = 6;
+  let view = 'all', stickBottom = true, filling = false;
   const chosen = new Set();
   const unread = new Set();
   const timeOf = entry => Date.parse(entry.row.created_at);
@@ -20,12 +24,26 @@ TRPG.chat = (() => {
       if (event.key === 'Escape' && editingId) stopEditing();
     });
     byId('speaker').onchange = () => { remember.set('speaker', byId('speaker').value); paintKinds(); paintQuickRolls(); paintNpcBar(); };
-    byId('timelineFilter').onchange = () => paintTimeline(true);
+    const timeline = byId('timeline');
+    timeline.addEventListener('scroll', () => { if (timeline.clientHeight) stickBottom = timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight < 60; });
+    // 화면이 다시 보이거나 크기가 바뀌어도, 맨 아래를 보던 중이면 맨 아래에 머문다
+    new ResizeObserver(() => { if (stickBottom) timeline.scrollTop = timeline.scrollHeight; }).observe(timeline);
+    timeline.addEventListener('load', () => { if (stickBottom) timeline.scrollTop = timeline.scrollHeight; }, true); paintViews();
     byId('quickRoll').onchange = event => { const option = event.target.selectedOptions[0]; event.target.value = ''; if (option?.dataset.roll) TRPG.diceTray.roll({ ...JSON.parse(option.dataset.roll), characterId: byId('speaker').value }); };
     byId('cancelEdit').onclick = stopEditing;
     byId('tidyChat').onclick = () => setTidying(!tidying); byId('tidyDone').onclick = () => setTidying(false);
     byId('tidyDelete').onclick = deleteChosen; byId('tidyClear').onclick = clearChannel;
   }
+
+  // 종류별 보기 버튼을 그린다
+  function paintViews() { byId('chatViews').replaceChildren(...VIEWS.map(([key, name]) => { const node = make('button', { type: 'button', className: 'viewPick', textContent: name, onclick: () => setView(key) }); node.setAttribute('aria-pressed', key === view); return node; })); }
+  // 보는 종류를 바꾼다. 불러온 글이 적으면 이전 대화를 이어서 불러와 채운다
+  async function setView(key) {
+    view = key; paintViews(); paintTimeline(true); if (key === 'all' || filling) return; filling = true; const channelId = loadedChannel;
+    try { for (let page = 0; page < VIEW_PAGES && hasMore && view === key && loadedChannel === channelId && shownEntries().length < VIEW_FILL; page++) await loadOlder(null); } finally { filling = false; }
+    if (view === key) paintTimeline(true);
+  }
+  const shownEntries = () => { const [, , matches] = VIEWS.find(([key]) => key === view); return entries.filter(matches); };
 
   // 채널의 최근 대화를 처음부터 읽는다
   async function load() {
@@ -50,12 +68,12 @@ TRPG.chat = (() => {
   }
   // 이전 대화를 더 읽고 보던 위치를 유지한다
   async function loadOlder(button) {
-    button.disabled = true; const number = loadNumber, box = byId('timeline');
+    if (button) button.disabled = true; const number = loadNumber, box = byId('timeline');
     try {
       const page = await readPage(loadedChannel, entries[0]?.row.created_at);
       if (number !== loadNumber) return;
       const fromBottom = box.scrollHeight - box.scrollTop; entries = [...page, ...entries]; paintTimeline(); box.scrollTop = box.scrollHeight - fromBottom;
-    } catch (error) { report('Chat', error); button.disabled = false; }
+    } catch (error) { report('Chat', error); if (button) button.disabled = false; else hasMore = false; }
   }
 
   // 새 메시지나 주사위 결과를 대화에 더한다
@@ -209,9 +227,9 @@ TRPG.chat = (() => {
   function paintTimeline(forceBottom = false) {
     const box = byId('timeline'), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 180, nodes = [];
     if (hasMore) nodes.push(make('button', { type: 'button', className: 'plain older', textContent: '이전 대화 불러오기', onclick: event => loadOlder(event.target) }));
-    if (!hasMore && !store.state.channelId) nodes.push(opening());
-    const filter = byId('timelineFilter').value, isTable = entry => entry.type === 'roll' || entry.row.kind === 'ooc' || isCombatLog(entry.row), shown = entries.filter(entry => filter === 'all' || isTable(entry) === (filter === 'table'));
-    if (!shown.length) nodes.push(make('p', { className: 'empty', textContent: entries.length ? '고른 종류의 글이 없습니다.' : '아직 이야기가 없습니다. 첫 장면을 열어 보세요.' }));
+    if (!hasMore && !store.state.channelId && view === 'all') nodes.push(opening());
+    const shown = shownEntries();
+    if (!shown.length) nodes.push(make('p', { className: 'empty', textContent: view !== 'all' ? '이 종류의 글이 없습니다.' : '아직 이야기가 없습니다. 첫 장면을 열어 보세요.' }));
     let previous = null, previousDay = '';
     for (const entry of shown) {
       const day = new Date(timeOf(entry)).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' });
@@ -220,7 +238,7 @@ TRPG.chat = (() => {
       previous = entry.type === 'message' && entry.row.kind !== 'narration' ? entry.row : null;
     }
     box.replaceChildren(...nodes);
-    if (forceBottom || atBottom) box.scrollTop = box.scrollHeight;
+    if (forceBottom || atBottom) { box.scrollTop = box.scrollHeight; stickBottom = true; }
   }
   const clock = row => new Date(row.created_at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
   const speakerName = row => row.character_id ? store.characterName(row.character_id) : store.memberName(row.author_id);
@@ -237,6 +255,7 @@ TRPG.chat = (() => {
       const line = value => value.startsWith('▶') || value.startsWith('■') ? make('p', { className: value.startsWith('▶') ? 'turnLine' : 'roundLine', textContent: value.replace(/^■ /, '') }) : combatLine(value);
       return make('article', { className: 'message combatLog' }, ...row.body.slice(TRPG.combatLog.PREFIX.length).split('\n').map(line), store.isAdmin() && make('div', { className: 'tools' }, make('button', { type: 'button', textContent: '삭제', onclick: () => remove(row) })));
     }
+    if (TRPG.tradeNotice.isTrade(row)) return TRPG.tradeNotice.render(row, clock(row), store.isAdmin() && tools);
     if (row.kind === 'narration') return make('article', { className: 'message narration' }, text, images, TRPG.storefront.noticeButton(row) ?? requestedRoll(row), tools);
     return make('article', { className: `message ${row.kind}${joined ? ' joined' : ''}` }, joined ? make('time', { textContent: clock(row) }) : avatarOf(row.character_id, name),
       make('div', { className: 'content' }, !joined && make('header', {}, make('b', { textContent: name }), row.character_id && make('small', { textContent: store.isNpc(row.character_id) ? store.state.characters.get(row.character_id).data.npcRole || '등장인물' : store.memberName(row.author_id) }), row.kind === 'ooc' && make('small', { className: 'tag', textContent: '잡담' }), make('time', { textContent: clock(row) })), text, images), tools);
@@ -247,6 +266,9 @@ TRPG.chat = (() => {
     return make('article', { className: 'message' }, avatarOf(row.character_id, name), make('div', { className: 'content' }, make('header', {}, make('b', { textContent: name }), make('small', { textContent: row.speaker_name ? '적의 주사위' : '주사위' }), make('time', { textContent: clock(row) })), TRPG.diceTray.rollCard(row)),
       store.isAdmin() && make('div', { className: 'tools' }, make('button', { type: 'button', textContent: '삭제', onclick: async () => { if (!await TRPG.dialogs.confirm('이 주사위 결과를 삭제할까요?', '결과 삭제')) return; try { await api.deleteMany('dice_rolls', [row.id]); forget('roll', row.id); paintTimeline(); TRPG.diceTray.paint(); } catch (error) { report('Chat', error); } } })));
   }
+
+  // 지금 고른 종류에 이 글이 보이는지 확인한다. 안 보이면 보낸 뒤 전체 보기로 돌아간다
+  const shows = row => VIEWS.find(([key]) => key === view)[2]({ type: 'message', row });
 
   // 메시지를 보내거나 수정한다. /r 로 시작하면 주사위를 굴린다
   async function send() {
@@ -261,7 +283,7 @@ TRPG.chat = (() => {
     button.disabled = true; const kind = byId('messageKind').dataset.value; if (!editingId && TRPG.chatImages.hasWaiting()) button.textContent = '올리는 중';
     try {
       const row = editingId ? await api.editMessage(editingId, body) : await TRPG.chatImages.sendWith(images => api.sendMessage({ ...store.placeOf(channelId), character_id: characterId, kind, body, ...(images.length && { images }) }));
-      input.value = ''; stopEditing(); addEntry('message', row);
+      input.value = ''; stopEditing(); if (!shows(row)) { view = 'all'; paintViews(); } addEntry('message', row);
     } catch (error) { if (error?.code === '22023' || error instanceof DOMException) toast('이 사진은 올릴 수 없습니다. 다른 사진으로 해 보세요'); else report('Chat', error); }
     button.disabled = false; button.textContent = '보내기'; input.focus();
   }
@@ -274,7 +296,7 @@ TRPG.chat = (() => {
     try { await api.deleteMessage(row.id); removeEntry('message', row.id); if (row.images?.length) TRPG.chatImages.clean(row.images); } catch (error) { report('Chat', error); }
   }
   // 주사위 기록이 전부 지워졌을 때 대화에서도 없앤다
-  const reset = () => { setTidying(false); entries = []; loadedChannel = undefined; lastSpeakerSetup = ''; };
+  const reset = () => { view = 'all'; paintViews(); setTidying(false); entries = []; loadedChannel = undefined; lastSpeakerSetup = ''; };
 
   return { build, load, paint, addEntry, removeEntry, isUnread, markRead, reset, share, speakAs };
 })();
