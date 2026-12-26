@@ -25,10 +25,12 @@ TRPG.bookOnly = (() => {
 
   // 불러온 룰 자료에 이름을 더한다. 여러 화면이 불러도 한 번만 더한다
   function merge() {
-    if (merged || !TRPG.spells || !TRPG.characterRules) return; merged = true;
+    if (merged || !TRPG.spells || !TRPG.characterRules || !TRPG.subclasses) return; merged = true;
     const entry = ([name, english]) => [name, NOTICE, english, { bookOnly: true }];
     TRPG.spells.push(...SPELLS.map(([name, english, level, school, classes]) => ({ name, english, level, school, classes, time: '', range: '', components: '', duration: '', text: NOTICE, upgrade: '', bookOnly: true })));
     for (const [id, rows] of Object.entries(ENTRIES)) TRPG.characterRules.find(chapter => chapter.id === id).items.push(...rows.map(entry));
+    // 클래스마다 고를 수 있는 서브클래스를 룰에서도 찾을 수 있게 한다
+    for (const [english, [free, ...others]] of Object.entries(TRPG.subclasses)) { const chapter = TRPG.characterRules.find(({ id }) => id === 'class-' + english.toLowerCase()); chapter.items.push(['서브클래스 종류', { head: ['이름', '영문', '설명'], rows: [[free[0], free[1], '위에 있음'], ...others.map(([name, original]) => [name, original, '책에만 있음'])] }, english + ' subclass']); }
     const lastSpecies = TRPG.characterRules.findLastIndex(({ id }) => id.startsWith('species-'));
     TRPG.characterRules.splice(lastSpecies + 1, 0, ...SPECIES.map(([name, english]) => ({ id: 'species-' + english.toLowerCase(), group: 'origins', name, items: [['기본', NOTICE, english], entry([`${name} 특성`, english])] })));
   }

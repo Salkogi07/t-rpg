@@ -229,3 +229,4 @@ dialog.photo{width:min(1200px,96vw);padding:12px}.photoStage{display:grid;place-
 /* 공유한 대화 읽기 */
 .sharePage{height:auto;min-height:100vh;overflow:auto}#shareChat{display:block;width:min(860px,100%);margin:0 auto;padding:20px 0 48px}#shareTitle{margin:0 24px 12px}#shareMore{display:block;margin:0 auto 12px}#shareMore[hidden]{display:none}.shareNotice{margin:48px 24px;text-align:center}.sharePage .brand span{color:var(--soft);font-size:14px}
 #sidebar[hidden]~main{grid-column:1/-1}
+.subclassMemo{flex:1 1 100%;margin:0;max-height:50vh;overflow-y:auto}.subclassMemo[hidden]{display:none}

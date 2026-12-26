@@ -27,7 +27,7 @@ TRPG.rulebook = (() => {
     { id: 'play', part: 'player', name: '게임 진행' }, { id: 'create', part: 'player', name: '캐릭터 만들기' }, { id: 'classes', part: 'player', name: '캐릭터 클래스' }, { id: 'origins', part: 'player', name: '배경과 종족' }, { id: 'feats', part: 'player', name: '재주' },
     { id: 'gear', part: 'player', name: '장비' }, { id: 'spells', part: 'player', name: '주문' }, { id: 'glossary', part: 'player', name: '룰 용어집' }, { id: 'run', part: 'keeper', name: '진행과 준비' }, { id: 'magicItems', part: 'keeper', name: '마법 물품' }, { id: 'monsters', part: 'monster', name: '몬스터 능력치표' },
   ];
-  const DATA_FILES = ['rules-play', 'rules-character', 'class-details', 'spells', 'book-only'].map(name => `js/data/${name}.js`);
+  const DATA_FILES = ['rules-play', 'rules-character', 'class-details', 'subclasses', 'spells', 'book-only'].map(name => `js/data/${name}.js`);
   const RESULT_PAGE = 30, SEARCH_DELAY_MS = 150, WIDE_COLUMNS = 5;
   const CLASS_NAMES = ['바드', '클레릭', '드루이드', '팔라딘', '레인저', '소서러', '워록', '위저드'], RARITIES = ['일반', '고급', '희귀', '매우 희귀', '전설', '아티팩트', '종류마다 다름'], FRACTIONS = { 0.125: '1/8', 0.25: '1/4', 0.5: '1/2' };
   const CHALLENGE_BANDS = [[0, 0.5, '도전 지수 0~1/2'], [1, 2, '도전 지수 1~2'], [3, 4, '도전 지수 3~4'], [5, 8, '도전 지수 5~8'], [9, 12, '도전 지수 9~12'], [13, 30, '도전 지수 13 이상']];

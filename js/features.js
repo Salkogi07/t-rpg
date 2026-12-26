@@ -30,7 +30,7 @@ TRPG.features = (() => {
   // 특성 카드 하나를 만든다
   function card(feature, { id, data, editable }) {
     const { key, title, level, uses, rolls, now } = feature, toggleView = feature.detail && ruleText.detailToggle(feature.detail, openDetails.has(key), open => open ? openDetails.add(key) : openDetails.delete(key));
-    const facts = [...(now ? [now] : []), ...(uses.length && feature.source !== 'custom' ? [['회복', rechargeText(uses)]] : [])], inRules = feature.source === 'class' || feature.source === 'subclass';
+    const facts = [...(now ? [now] : []), ...(uses.length && feature.source !== 'custom' ? [['회복', rechargeText(uses)]] : [])], inRules = !feature.bookOnly && (feature.source === 'class' || feature.source === 'subclass');
     const table = feature.table && make('div', { className: 'ruleTable' }, make('table', {}, make('thead', {}, make('tr', {}, ...feature.table.head.map(text => make('th', { textContent: text })))), make('tbody', {}, ...feature.table.rows.map(row => make('tr', {}, ...row.map(text => make('td', { textContent: text })))))));
     return make('article', { className: 'featureCard', dataset: { feature: key } }, make('div', { className: 'featureTop' }, level && make('span', { className: 'levelTag', textContent: level + '레벨' }), make('h3', { textContent: title })),
       ...uses.map(use => useRow(use, data, editable)), ...(feature.bookOnly ? TRPG.bookNotes.panel(id, key, title) : feature.source === 'custom' ? [feature.text && make('p', { className: 'memoText', textContent: feature.text })] : ruleText.brief(feature.text, { withoutRecharge: uses.length > 0, facts })), table,
@@ -45,7 +45,7 @@ TRPG.features = (() => {
     const nextXp = level && level < logic.LAST_LEVEL && TRPG.levelXp?.[level], ready = !!nextXp && (rules.toNumber(String(data.xp ?? '').replace(/,/g, '')) ?? 0) >= nextXp; byId('levelUp').classList.toggle('gold', ready); byId('levelUp').textContent = ready ? '레벨 올리기 (경험치 충분)' : '레벨 올리기';
     if (!opened) return; const box = byId('features'); if (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
     const counts = Object.fromEntries(SOURCES.map(([key]) => [key, list.filter(({ source }) => source === key).length])), tabs = make('div', { className: 'segments', role: 'group', ariaLabel: '특성 나누기' }), shown = SOURCES.filter(([key]) => counts[key]); if (tab !== 'all' && !counts[tab]) tab = 'all';
-    segments(tabs, [['all', `전체 ${list.length}`], ...shown.map(([key, name]) => [key, `${key === 'subclass' ? info.subclass : name} ${counts[key]}`])], tab, value => { tab = value; paint(); });
+    segments(tabs, [['all', `전체 ${list.length}`], ...shown.map(([key, name]) => [key, `${key === 'subclass' ? String(data.subclass).trim().slice(0, 20) : name} ${counts[key]}`])], tab, value => { tab = value; paint(); });
     const undo = data.levelUndo, help = !logic.isReady() ? '특성을 불러오는 중입니다.' : !info ? '시트의 "클래스" 칸에 클래스 이름 하나(예: 클레릭)를 적으면 특성이 저절로 나옵니다. 멀티클래스는 "특성 추가"로 적어 주세요.' : !level ? '시트의 "레벨" 칸에 1~20을 적으면 특성이 저절로 나옵니다.' : '';
     const order = SOURCES.map(([key]) => key), visible = list.filter(({ source }) => tab === 'all' || source === tab).sort((a, b) => (b.uses.length > 0) - (a.uses.length > 0) || order.indexOf(a.source) - order.indexOf(b.source) || (b.level ?? 0) - (a.level ?? 0));
     box.replaceChildren(make('div', { className: 'bar' }, make('h2', { textContent: `${store.characterName(id)}의 특성` }), editable && make('div', { className: 'actions' }, undo && undo.level === level && button(`${undo.level}레벨 올린 것 되돌리기`, () => TRPG.levelUp.undo(id)), button('짧은 휴식', () => rest(data, false)), button('긴 휴식', () => rest(data, true)), button('특성 추가', () => edit(null), ''))),
@@ -55,7 +55,9 @@ TRPG.features = (() => {
   // 서브클래스를 아직 안 적었거나 무료 룰에 없는 것일 때 안내한다
   function subclassNote(info, data, editable) {
     const written = String(data.subclass ?? '').trim();
-    return make('div', { className: 'featureNote' }, make('p', { textContent: written ? `"${written}"은(는) 무료 룰에 특성 설명이 없는 서브클래스입니다. 책을 보고 아래의 빈칸을 "고치기"로 채우거나 "특성 추가"로 적어 주세요.` : '3레벨부터 서브클래스 특성을 얻습니다. 하나를 고르거나 시트의 "서브클래스" 칸에 직접 적어 주세요. 특성 설명이 저절로 나오는 것은 첫 번째뿐입니다.' }), editable && !written && make('div', { className: 'chips' }, ...logic.subclassesOf(info).map(({ name }) => button(name, () => apply({ subclass: name }), 'chipPick'))));
+    // 시트의 특성 칸에 이미 적어 둔 글이 있으면 여기서도 펼쳐 볼 수 있게 한다
+    const memo = [data.features, data.features2].map(text => String(text ?? '').trim()).filter(Boolean).join('\n\n'), place = make('p', { className: 'memoText subclassMemo', textContent: memo, hidden: true }), show = memo && written && button('시트에 적어 둔 글 보기', () => { place.hidden = !place.hidden; show.textContent = place.hidden ? '시트에 적어 둔 글 보기' : '시트에 적어 둔 글 접기'; });
+    return make('div', { className: 'featureNote' }, make('p', { textContent: written ? `"${written}"은(는) 유료 책에만 있어서 설명이 저절로 나오지 않습니다. 아래 "${written} 특성" 칸의 "내용 적기"로 책의 내용을 적어 두면 여기에 나옵니다.` : '3레벨부터 서브클래스 특성을 얻습니다. 하나를 고르거나 시트의 "서브클래스" 칸에 직접 적어 주세요. 특성 설명이 저절로 나오는 것은 첫 번째뿐입니다.' }), editable && !written && make('div', { className: 'chips' }, ...logic.subclassesOf(info).map(({ name }) => button(name, () => apply({ subclass: name }), 'chipPick'))), show, show && place);
   }
 
   // 휴식으로 횟수를 회복한다. 긴 휴식은 HP와 주문 슬롯까지 바뀌므로 확인한다

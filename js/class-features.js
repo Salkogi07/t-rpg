@@ -95,11 +95,16 @@ TRPG.classFeatures = (() => {
     const convert = (kind, [title, body, , extra]) => ({ bookOnly: !!extra?.bookOnly, key: `${kind}/${title}`, title, level: null, text: typeof body === 'string' ? body : '', table: typeof body === 'string' ? null : body, detail: '', source: 'origin' });
     return [...traits.map(item => convert('species', item)), ...[...new Set(found)].map(item => convert('feat', item))];
   }
+  // 무료 룰에 없는 서브클래스는 얻은 레벨마다 책을 보고 적을 칸을 만든다
+  function bookSubclassList(data, info, level) {
+    const written = String(data.subclass ?? '').trim(); if (!written || isFreeSubclass(info, written)) return []; const known = subclassOf(info, written);
+    return subclassLevels(info).filter(from => from <= level).map(from => ({ key: `subclass/${known?.english ?? written.slice(0, 60)}/${from}`, title: `${written.slice(0, 40)} 특성`, level: from, text: '', detail: '', source: 'subclass', bookOnly: true }));
+  }
   // 시트의 모든 특성을 모은다: 클래스, 서브클래스, 종족과 재주, 직접 적은 것
   function listFor(data) {
     if (!ready) return []; const context = contextOf(data), { info } = context, level = levelOf(data);
     const own = customOf(data).map(item => { const max = Math.max(0, Math.min(99, Number(item.max) || 0)), id = `custom/${item.id}#0`; return { key: `custom/${item.id}`, title: item.name, level: rules.toNumber(item.level), text: String(item.text ?? ''), detail: '', source: 'custom', custom: item, rolls: [], now: null, uses: max ? [{ id, max, name: '', unit: '회', left: Math.max(0, max - (Number(usedMap(data)[id]) || 0)), short: item.recover === 'short' ? max : 0 }] : [] }; });
-    return [...(info && level ? classList(info, level, hasSubclass(data, info)) : []), ...originList(data)].map(feature => enrich(feature, data, context)).concat(own);
+    return [...(info && level ? [...classList(info, level, hasSubclass(data, info)), ...bookSubclassList(data, info, level)] : []), ...originList(data)].map(feature => enrich(feature, data, context)).concat(own);
   }
 
   // ---------- 바꾸기 ----------
